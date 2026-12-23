@@ -64,7 +64,7 @@ function remix(el){
    if(!impact){
      c.fillStyle='#ffffff42';c.fillRect(0,0,scan*960,540);c.fillStyle=paper;c.fillRect(scan*960,0,5,540);
    }
-   for(let i=0;i<(innerWidth<720?6:12);i++){
+   for(let i=0;i<(innerWidth<720?6:9);i++){
     let [x,y,size]=targets[i];
     if(i>0)x+=Math.sin(t*1.5+i)*27;
     if(!impact&&x<scan*960){
