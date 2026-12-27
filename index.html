@@ -5,13 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#080808">
 <title>Eyesball — 视觉创作平台</title>
-<meta name="description" content="上传视频，让几何形状跟着画面混剪。输入英文，让立体字母旋转、飞散、再聚合。">
+<meta name="description" content="在浏览器里创作 3D 动态文字与动态图形，预览并导出 PNG 与 WebM。">
 <link rel="icon" href="assets/mark.svg">
 
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=studio">
 <script defer src="vendor/gsap.min.js"></script>
 <script defer src="vendor/ScrollTrigger.min.js"></script>
-<script defer src="config.js"></script>
+<script defer src="config.js?v=studio"></script>
 <script defer src="ink.js"></script>
 <script defer src="remix.js"></script>
 <script defer src="type.js"></script>
@@ -25,11 +25,12 @@
 <header>
 <button class="brand" data-go="0" aria-label="Eyesball 首页"><img src="assets/mark.svg" alt="">EYESBALL</button>
 <img class="credit" src="assets/eyesball-x-artist-name-white.png" alt="Eyesball × 锁骨荡秋千">
+<a class="go-studio" href="./studio/">创作平台 ↗</a>
 <button id="menu" aria-controls="chapters" aria-expanded="false"><span>CHAPTERS</span><svg width="36" height="24" viewBox="0 0 36 24" fill="currentColor"><path d="M1 6L35 2 34 5 0 9ZM7 12L34 10 34 13 5 15ZM0 21L35 17 34 20 1 23Z"/></svg></button>
 </header>
 <nav id="chapters" aria-label="章节" hidden>
 <button data-go="0">01 <span>THE EYE</span> 序幕</button>
-<button data-go="1">02 <span>SHAPE</span> 视频混剪</button>
+<button data-go="1">02 <span>SHAPE</span> 混剪演示</button>
 <button data-go="2">03 <span>TYPE</span> 3D 动态文字</button>
 <button data-go="3">04 <span>MORE</span> 特效预告</button>
 <button data-go="4">05 <span>EYESBALL</span> 进入平台</button>
@@ -54,8 +55,8 @@
   <div class="cut witness"><canvas class="eye" aria-hidden="true"></canvas><div class="caption echo">THE <em>EYE</em></div></div>
   <div class="panel-copy">
    <div class="caption">ADD A <em>SHAPE</em></div>
-   <h2><span>DROP A VIDEO.</span><span>IT ADDS THE SHAPE.</span></h2>
-   <p>上传视频，Eyesball 分析画面明暗和物体特征，<br>自动叠加方块、圆圈，在网页里生成几何混剪。</p>
+   <h2><span>WATCH THE TRAIN.</span><span>SEE THE SHAPES.</span></h2>
+   <p>列车驶过，粉色方块和圆圈跟着画面浮现。<br>这是混剪演示，暂不支持上传视频。<br><a class="edit-link" href="./studio/#/motion">用几何图形做动画 ↗</a></p>
   </div>
  </div>
 </section>
@@ -64,7 +65,7 @@
   <div class="panel-copy">
    <div class="caption">LET <em>TYPE</em> FLY</div>
    <h2><span>TYPE IT.</span><span>WATCH IT FLY.</span></h2>
-   <p>输入英文，生成 3D 动态文字。<br>旋转整个单词，或让字母自由飞行、重新组合。</p>
+   <p>输入英文，生成 3D 动态文字。<br>旋转整个单词，或让字母自由飞行、重新组合。<br><a class="edit-link" href="./studio/#/typography">创作 3D 文字 ↗</a></p>
   </div>
   <div class="stage">
    <svg class="orbit" viewBox="0 0 500 310" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.35">
@@ -85,7 +86,7 @@
   <div class="panel-copy">
    <div class="caption">WHAT’S <em>NEXT</em>?</div>
    <h2><span>MORE EFFECTS</span><span>COMING.</span></h2>
-   <p>视频特效库会持续更新，下一格留给新玩法。</p>
+   <p>先玩玩文字和图形，下一格留给新玩法。</p>
   </div>
  </div>
 </section>
@@ -95,10 +96,10 @@
    <div class="caption">YOUR <em>TURN</em></div>
    <canvas class="eye" aria-hidden="true"></canvas>
    <h2>EYESBALL</h2>
-   <a id="product" class="action">进入 Eyesball <span>↗</span></a>
+   <a href="./studio/" id="product" class="action">进入 Eyesball <span>↗</span></a>
    <small id="notice" role="status"></small>
   </div>
-  <footer><span>by 锁骨荡秋千</span><a id="home">返回个人主页 ↗</a></footer>
+  <footer><span>by 锁骨荡秋千</span><a href="https://purpleblu.github.io/roaming-cinema/portfolio/#eyesball">查看作品集 ↗</a><a href="https://purpleblu.github.io/roaming-cinema/" id="home">返回个人主页 ↗</a></footer>
  </div>
 </section>
 </main>

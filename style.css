@@ -178,3 +178,9 @@ footer .credit{width:clamp(124px,11vw,160px)}
 @media(max-width:355px){.brand{font-size:18px}header .credit{margin-left:6px;width:88px}}
 @media(min-width:721px) and (max-width:920px){footer{gap:1em}}
 @media(max-height:530px) and (orientation:landscape){footer{bottom:2svh;gap:1em;font-size:12px}footer .credit{width:104px}}
+
+a.edit-link{display:block;width:fit-content;margin-top:4px}
+header .go-studio,.edit-link{pointer-events:auto;color:var(--pink);font-size:14px;line-height:2;font-weight:bold;white-space:nowrap}
+header .go-studio{margin-left:auto;margin-right:2.8vw;color:white}
+.go-studio:hover,.edit-link:hover{color:var(--pink);text-decoration:underline}
+@media(max-width:720px){header .credit,footer>span{display:none}header .go-studio{font-size:12px;margin-right:5vw}.panel-copy .edit-link{font-size:13px}footer a{font-size:12px}}
