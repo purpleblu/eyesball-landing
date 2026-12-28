@@ -72,3 +72,41 @@ body.is-studio{background:#080808;color:#f6f5f2;min-height:100dvh}
 .seedline,.swatches,.palettes{margin-bottom:16px}
 .parameters .field>span,.parameters .toggle,.parameters select,.workspace-shell .preview-tools,.workspace-shell .button{font-size:12px}
 @media(max-width:440px){.workspace-shell .button{font-size:10px}.workspace-toolbar h1{font-size:17px}}
+
+/* Video effects uses the same toolbar, stage, and parameter panel as the other tools. */
+.tools-pair{grid-template-columns:repeat(3,minmax(0,1fr));gap:2vw}
+.tools-pair h2{font-size:clamp(27px,2.8vw,54px)}
+.tools-pair p{line-height:1.55}
+.fx-screen{display:flex;align-items:center;justify-content:center;background:#151316;border:1px solid #404040}
+.fx-screen canvas{height:100%;width:auto;display:block}
+.fx-screen>span{font:clamp(14px,1.8vw,32px)/.95 Comic;position:absolute;left:4%;bottom:9%;color:#ff529a;transform:rotate(-7deg);text-shadow:1px 1px 0 #111}
+.fx-screen>span small{font:10px Arial,sans-serif;letter-spacing:.08em;color:white}
+.fx-upload{position:relative;display:grid;gap:6px;text-align:center;border:1px dashed #9d8e98;background:#fff8fb;padding:19px 10px;cursor:pointer}
+.fx-upload:hover,.fx-upload.dragging,.fx-upload:focus-within{border-color:var(--blue);background:var(--pale)}
+.fx-upload strong{font-size:14px}.fx-upload span{font-size:11px;color:#686368}
+.fx-upload input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.fx-source-info{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px;font-size:11px}
+.fx-source-info>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.fx-source-info button{flex-shrink:0}
+.fx-help{font-size:11px;line-height:1.6;color:#625b60;margin:12px 0 0}
+.fx-presets{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.fx-preset{display:grid;text-align:left;gap:7px;padding:6px;min-width:0;border:1px solid #d4cbd1;background:#fff;cursor:pointer}
+.fx-preset[aria-pressed=true]{border-color:#d10b6c;box-shadow:inset 0 0 0 1px #d10b6c;background:#fff1f7}
+.fx-thumb{display:flex;align-items:center;justify-content:center;height:64px;background:#262025;overflow:hidden}
+.fx-thumb canvas{height:100%;display:block;width:auto}
+.fx-preset strong,.fx-preset small{display:block;overflow-wrap:anywhere}
+.fx-preset strong{font:18px/1 Comic;letter-spacing:.03em}
+.fx-preset small{font-size:10px;line-height:1.35;color:#625b60;margin-top:5px}
+.fx-color-row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:13px}
+.fx-color{display:flex;align-items:center;gap:6px;font-size:11px}
+.fx-color input{width:30px;height:26px;padding:1px;border:1px solid #c5bfc3;cursor:pointer;background:white}
+.fx-text{width:100%;padding:8px;border:1px solid #c5bfc3;background:white}
+.video-workspace .button[aria-pressed=true]{background:var(--pink);border-color:var(--blue);color:#111}
+.video-workspace .fx-art.picking{cursor:crosshair}
+.video-workspace #fx-mask-status{display:block;color:#97234e}
+.video-workspace .ruler{font-size:10px}
+@media(max-width:760px){
+ .tools-pair{grid-template-columns:1fr;gap:6px}.tools-pair h2{font-size:36px}
+ .fx-screen>span{font-size:30px}.fx-presets{grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+@media(max-width:440px){.fx-presets{grid-template-columns:1fr 1fr}.fx-preset strong{font-size:18px}}

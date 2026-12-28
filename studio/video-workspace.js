@@ -1,0 +1,424 @@
+window.VideoWorkspace = (() => {
+  const { Renderer, defaults, presets, demoDuration } = VideoEffects;
+  const dimension = (w, h, longest) => {
+    const ratio = Math.min(1, longest / Math.max(w, h));
+    return [Math.max(2, Math.round(w * ratio / 2) * 2), Math.max(2, Math.round(h * ratio / 2) * 2)];
+  };
+  const stamp = t => `${String(Math.floor(t / 60)).padStart(2, '0')}:${(t % 60).toFixed(2).padStart(5, '0')}`;
+
+  // Chrome's streamed MediaRecorder WebM omits duration. Add it to the leading Info
+  // element when the stream has an unknown-length segment and no seek table before it.
+  async function finalizeDuration(blob, seconds) {
+    const bytes = new Uint8Array(await blob.slice(0, 65536).arrayBuffer());
+    function elementAt(offset) {
+      if (offset >= bytes.length || !bytes[offset]) return null;
+      let idWidth = 1, bit = 128;
+      while (!(bytes[offset] & bit)) { idWidth++; bit >>= 1; }
+      if (idWidth > 4 || offset + idWidth >= bytes.length) return null;
+      let id = 0;
+      for (let i = 0; i < idWidth; i++) id = id * 256 + bytes[offset + i];
+      const sizeOffset = offset + idWidth;
+      let sizeWidth = 1; bit = 128;
+      if (!bytes[sizeOffset]) return null;
+      while (!(bytes[sizeOffset] & bit)) { sizeWidth++; bit >>= 1; }
+      const start = sizeOffset + sizeWidth;
+      if (start > bytes.length) return null;
+      let size = bytes[sizeOffset] & (bit - 1);
+      let unknown = size === bit - 1;
+      for (let i = sizeOffset + 1; i < start; i++) { size = size * 256 + bytes[i]; unknown = unknown && bytes[i] === 255; }
+      return { id, offset, sizeOffset, sizeWidth, start, end: start + size, size, unknown };
+    }
+    const header = elementAt(0);
+    const segment = header && elementAt(header.end);
+    const info = segment && elementAt(segment.start);
+    if (header?.id !== 0x1a45dfa3 || segment?.id !== 0x18538067 || !segment.unknown || info?.id !== 0x1549a966 || info.end > bytes.length) return blob;
+    let scale = 1000000;
+    for (let offset = info.start; offset < info.end;) {
+      const child = elementAt(offset);
+      if (!child || child.unknown || child.end > info.end) return blob;
+      if (child.id === 0x4489) return blob;
+      if (child.id === 0x2ad7b1) {
+        scale = 0;
+        for (let i = child.start; i < child.end; i++) scale = scale * 256 + bytes[i];
+      }
+      offset = child.end;
+    }
+    if (!scale) return blob;
+    const duration = new Uint8Array([0x44, 0x89, 0x88, 0, 0, 0, 0, 0, 0, 0, 0]);
+    new DataView(duration.buffer).setFloat64(3, seconds * 1e9 / scale);
+    const newSize = info.size + duration.length;
+    let width = info.sizeWidth;
+    while (newSize >= 2 ** (7 * width) - 1) width++;
+    const encoded = new Uint8Array(width);
+    let rest = newSize;
+    for (let i = width - 1; i >= 0; i--) { encoded[i] = rest % 256; rest = Math.floor(rest / 256); }
+    encoded[0] |= 1 << (8 - width);
+    return new Blob([blob.slice(0, info.sizeOffset), encoded, blob.slice(info.start, info.end), duration, blob.slice(info.end)], { type: blob.type });
+  }
+
+  function open(app) {
+    const { section, slider, select, button, toast, modal, download, canvasBlob } = Lab;
+    const p = { ...defaults };
+    const range = (k, label, min, max, step = 1) => slider(k, label, p[k], min, max, step);
+    const color = (k, label) => `<label class="fx-color">${label}<input type="color" name="${k}" value="${p[k]}"></label>`;
+    const panel = section('01', '素材 / Source', `
+      <label class="fx-upload" id="fx-upload"><input type="file" id="fx-file" accept="video/*"><strong>＋ 导入视频</strong><span>点击或拖入本地视频</span></label>
+      <div class="fx-source-info"><span id="fx-filename">Eyesball · 动作示例</span>${button('使用示例', 'fx-demo')}</div>
+      <p class="fx-help">全身、半身都可。建议固定机位、单色背景、人物与背景反差明显。</p>`) +
+      section('02', '效果库 / Presets', `<div class="fx-presets">${Object.entries(presets).map(([key, value]) =>
+        `<button type="button" class="fx-preset" data-preset="${key}" aria-pressed="${p.preset === key}"><span class="fx-thumb fx-${key}"><canvas width="54" height="96"></canvas></span><span><strong>${value.title}</strong><small>${value.name}</small></span></button>`).join('')}</div><p class="fx-help" id="fx-description">${presets[p.preset].description}</p>`) +
+      section('03', '人物轮廓 / Mask',
+        select('key', '抠像方式', p.key, { color: '背景色键（纯色 / 绿幕）', dark: '暗色人物（亮背景）', light: '亮色人物（暗背景）' }) +
+        `<div class="fx-color-row">${color('background', '背景取色')}${button('画面取色 ⊕', 'fx-pick')}</div>` +
+        range('tolerance', '抠像阈值', 5, 245) +
+        `<p class="fx-help">取色后提高阈值可去除更多近似背景色；太高会吞掉主体。<span id="fx-mask-status" role="status"></span></p>`) +
+      section('04', '视觉参数 / Look',
+        `<label class="field"><span>环绕文字（自定义）</span><input class="fx-text" type="text" name="ringText" maxlength="60" value="${p.ringText}"></label>` +
+        `<div class="fx-color-row">${color('ringColor', '文字颜色')}${color('backdrop', '背景颜色')}</div>` +
+        range('pixel', '剪影细节（短边格数）', 12, 100) + range('ringSize', '环绕文字大小', .5, 1.7, .05) +
+        range('tiles', '表情密度', 12, 55) + range('glitch', '数据故障密度', 0, 1.5, .05) + range('speed', '效果速度', .25, 2.5, .05));
+
+    Lab.workspaceLayout(app, panel);
+    const $ = selector => app.querySelector(selector);
+    $('.workspace-shell').classList.add('video-workspace');
+    $('.tool-number').textContent = '03';
+    $('.workspace-toolbar h1').innerHTML = 'Video Effects <span>视频特效</span>';
+    $('.saved-label').textContent = '本地视频处理';
+    $('.panel-foot').textContent = 'EYESBALL ENGINE / 003';
+    $('#scene-status').textContent = 'CANVAS / VIDEO COMPOSITING';
+    $('#loading').remove();
+    $('.preview-tools > span').textContent = '导入素材，选择特效并实时预览';
+    $('#reset-camera').textContent = '原片对照';
+    $('#reset-camera').setAttribute('aria-pressed', 'false');
+    $('.timeline-track span:last-child').textContent = 'VIDEO EFFECTS';
+    $('.timeline-unit').textContent = 'SOURCE TIME';
+    const canvas = document.createElement('canvas');
+    canvas.className = 'motion-art fx-art';
+    $('#stage').append(canvas);
+    const renderer = new Renderer(canvas);
+    const form = $('#parameters'), timeline = $('#timeline'), play = $('#play');
+    const video = document.createElement('video');
+    video.playsInline = true;
+    video.preload = 'auto';
+    video.muted = true;
+    let url = null, currentFile = null, ready = true, loading = false, disposed = false;
+    let time = 0, last = performance.now(), playing = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let original = false, picking = false, busy = false, raf, exportCancel = null, loadVersion = 0;
+    let duration = demoDuration, width = 720, height = 1280, lastStatus = 0;
+
+    function setDimensions() {
+      const [w, h] = dimension(width, height, 960);
+      VideoEffects.resize(canvas, w, h);
+      $('#frame-label').textContent = `${width} × ${height} / PREVIEW`;
+      timeline.max = duration;
+      $('.ruler').innerHTML = Array.from({ length: 6 }, (_, i) => `<span>${stamp(duration * i / 5).slice(0, 5)}</span>`).join('');
+      $('#clip-label').textContent = presets[p.preset].title.toUpperCase();
+      $('#export').disabled = loading || !ready;
+      $('#snapshot').disabled = loading || !ready;
+    }
+
+    function sync() {
+      timeline.value = time;
+      $('#time-label').textContent = `${stamp(time)} / ${stamp(duration)}`;
+      play.textContent = playing ? 'Ⅱ' : '▶';
+      play.setAttribute('aria-label', playing ? '暂停视频' : '播放视频');
+      play.disabled = loading || !ready || busy;
+    }
+
+    function paint() {
+      if (disposed || loading || !ready || (url && video.readyState < 2)) return;
+      const bounds = renderer.render(url ? video : null, p, time, original);
+      if (!original && performance.now() - lastStatus > 220) {
+        const status = !bounds ? ' · 未检测到主体，降低阈值或重新取色。' : bounds.coverage > .8 ? ' · 轮廓覆盖过大，请调整阈值或背景取色。' : ` · 轮廓覆盖 ${Math.round(bounds.coverage * 100)}%`;
+        $('#fx-mask-status').textContent = status;
+        lastStatus = performance.now();
+      }
+      sync();
+    }
+
+    function setPlaying(on) {
+      playing = on && ready && !loading && !busy;
+      if (url) {
+        if (playing) {
+          if (video.ended) video.currentTime = 0;
+          video.play().catch(() => { if (!disposed) { playing = false; sync(); } });
+        } else video.pause();
+      }
+      last = performance.now();
+      sync();
+    }
+
+    function updateControls() {
+      for (const el of form.elements) {
+        if (!Object.hasOwn(p, el.name)) continue;
+        el.value = p[el.name];
+        if (el.type === 'range') el.previousElementSibling.querySelector('output').value = el.value;
+      }
+      form.querySelectorAll('.fx-preset').forEach(el => el.setAttribute('aria-pressed', String(el.dataset.preset === p.preset)));
+      $('#fx-description').textContent = presets[p.preset].description;
+      $('#clip-label').textContent = presets[p.preset].title.toUpperCase();
+    }
+
+    function useDemo() {
+      ++loadVersion;
+      setPlaying(false);
+      video.removeAttribute('src'); video.load();
+      if (url) URL.revokeObjectURL(url);
+      url = null; currentFile = null; loading = false; ready = true;
+      time = 0; duration = demoDuration; width = 720; height = 1280;
+      p.background = '#ffffff'; p.key = 'color'; original = false; picking = false;
+      $('#fx-filename').textContent = 'Eyesball · 动作示例';
+      $('#reset-camera').setAttribute('aria-pressed', 'false');
+      $('#fx-pick').setAttribute('aria-pressed', 'false'); canvas.classList.remove('picking');
+      setDimensions(); updateControls(); paint(); setPlaying(true);
+    }
+
+    async function load(file) {
+      if (!file || busy || disposed) return;
+      const version = ++loadVersion;
+      setPlaying(false);
+      video.removeAttribute('src'); video.load();
+      if (url) URL.revokeObjectURL(url);
+      currentFile = file; url = URL.createObjectURL(file);
+      loading = true; ready = false; picking = false; original = false;
+      $('#fx-pick').setAttribute('aria-pressed', 'false');
+      canvas.classList.remove('picking');
+      $('#reset-camera').setAttribute('aria-pressed', 'false');
+      $('#fx-filename').textContent = '读取视频…';
+      setDimensions(); sync();
+      try {
+        await new Promise((resolve, reject) => {
+          const done = () => { clearTimeout(timer); video.removeEventListener('loadeddata', success); video.removeEventListener('error', fail); video.removeEventListener('abort', fail); };
+          const success = () => { done(); resolve(); };
+          const fail = () => { done(); reject(Error('无法读取此视频，试试 MP4（H.264）或 WebM。')); };
+          const timer = setTimeout(fail, 20000);
+          video.addEventListener('loadeddata', success, { once: true });
+          video.addEventListener('error', fail, { once: true });
+          video.addEventListener('abort', fail, { once: true });
+          video.src = url;
+          video.load();
+        });
+        if (disposed || version !== loadVersion) return;
+        if (!Number.isFinite(video.duration) || video.duration <= 0 || !video.videoWidth) throw Error('视频缺少有效时长或画面。');
+        width = video.videoWidth; height = video.videoHeight; duration = video.duration;
+        p.background = renderer.backgroundColor(video); p.key = 'color';
+        time = 0; loading = false; ready = true;
+        $('#fx-filename').textContent = file.name;
+        setDimensions(); updateControls(); paint(); setPlaying(true);
+      } catch (err) {
+        if (disposed || version !== loadVersion) return;
+        toast(err.message); useDemo();
+      }
+    }
+
+    form.onsubmit = e => e.preventDefault();
+    form.oninput = ({ target: el }) => {
+      if (!Object.hasOwn(p, el.name)) return;
+      p[el.name] = typeof p[el.name] === 'number' ? Number(el.value) : el.value;
+      if (el.type === 'range') el.previousElementSibling.querySelector('output').value = el.value;
+      paint();
+    };
+    $('#fx-file').onchange = e => { load(e.target.files[0]); e.target.value = ''; };
+    const drop = $('#fx-upload');
+    drop.ondragover = e => { e.preventDefault(); drop.classList.add('dragging'); };
+    drop.ondragleave = () => drop.classList.remove('dragging');
+    drop.ondrop = e => { e.preventDefault(); drop.classList.remove('dragging'); load(e.dataTransfer.files[0]); };
+    $('#fx-demo').onclick = useDemo;
+    form.querySelectorAll('.fx-preset').forEach(el => el.onclick = () => {
+      p.preset = el.dataset.preset; original = false;
+      $('#reset-camera').setAttribute('aria-pressed', 'false');
+      updateControls(); paint();
+    });
+
+    $('#fx-pick').onclick = () => {
+      if (!ready || loading) return;
+      setPlaying(false);
+      picking = !picking; original = picking;
+      $('#fx-pick').setAttribute('aria-pressed', String(picking));
+      $('#reset-camera').setAttribute('aria-pressed', String(original));
+      canvas.classList.toggle('picking', picking); paint();
+      if (picking) toast('在画面的背景区域单击取色');
+    };
+    canvas.onclick = e => {
+      if (!picking) return;
+      const rect = canvas.getBoundingClientRect();
+      // The canvas uses contain sizing, so account for any letterboxing.
+      const scale = Math.min(rect.width / canvas.width, rect.height / canvas.height);
+      const w = canvas.width * scale, h = canvas.height * scale;
+      const x = (e.clientX - rect.left - (rect.width - w) / 2) / w;
+      const y = (e.clientY - rect.top - (rect.height - h) / 2) / h;
+      if (x < 0 || x > 1 || y < 0 || y > 1) return;
+      p.background = renderer.backgroundColor(renderer.source(url ? video : null, time), x, y);
+      p.key = 'color'; picking = false; original = false;
+      $('#fx-pick').setAttribute('aria-pressed', 'false');
+      $('#reset-camera').setAttribute('aria-pressed', 'false');
+      canvas.classList.remove('picking'); updateControls(); paint();
+    };
+    $('#reset-camera').onclick = () => {
+      original = !original; picking = false; canvas.classList.remove('picking');
+      $('#fx-pick').setAttribute('aria-pressed', 'false');
+      $('#reset-camera').setAttribute('aria-pressed', String(original)); paint();
+    };
+    $('#reset-params').onclick = () => {
+      Object.assign(p, defaults);
+      if (url && ready) p.background = renderer.backgroundColor(video);
+      updateControls(); paint();
+    };
+    play.onclick = () => {
+      if (time >= duration - .01) { time = 0; if (url) video.currentTime = 0; }
+      setPlaying(!playing); paint();
+    };
+    timeline.oninput = () => {
+      setPlaying(false);
+      time = Number(timeline.value);
+      if (url && ready) { video.currentTime = Math.min(time, Math.max(0, duration - .001)); sync(); }
+      else paint();
+    };
+    video.onseeked = () => { if (url && ready) paint(); };
+    video.onended = () => {
+      if (!ready || disposed) return;
+      if ($('#loop').checked) { video.currentTime = 0; setPlaying(true); }
+      else { time = duration; setPlaying(false); paint(); }
+    };
+
+    function tick(now) {
+      if (playing && !loading && !busy) {
+        if (url) time = video.currentTime;
+        else {
+          time += Math.min(.1, (now - last) / 1000);
+          if (time >= duration) {
+            if ($('#loop').checked) time %= duration;
+            else { time = duration; setPlaying(false); }
+          }
+        }
+        paint();
+      }
+      last = now; raf = requestAnimationFrame(tick);
+    }
+
+    async function snapshot() {
+      if (!ready || loading) return;
+      const out = document.createElement('canvas');
+      [out.width, out.height] = dimension(width, height, 1920);
+      new Renderer(out).render(url ? video : null, p, time);
+      try { download(await canvasBlob(out), `eyesball-${p.preset}-frame.png`); }
+      catch (err) { toast(err.message); }
+    }
+    $('#snapshot').onclick = snapshot;
+    $('#export').onclick = () => {
+      if (busy || !ready || loading) return;
+      const wasPlaying = playing;
+      setPlaying(false);
+      const [w, h] = dimension(width, height, 1920);
+      const d = modal('导出视频特效', `<p>${w} × ${h} / 30 FPS / ${stamp(duration)}</p><p class="fx-help">WebM 实时渲染整段视频，保留原片音频（如有）。导出时请保持此标签页可见。</p><progress max="${duration}" value="0"></progress><p role="status">准备就绪</p><div class="export-actions">${button('保存 PNG', 'fx-still')}${button('开始导出 WebM', 'fx-start', 'primary')}</div>`);
+      const status = d.querySelector('[role=status]'), start = d.querySelector('#fx-start');
+      d.querySelector('#fx-still').onclick = snapshot;
+      d.addEventListener('close', () => { exportCancel?.(); if (!disposed && !busy) setPlaying(wasPlaying); });
+      start.onclick = async () => {
+        if (busy) return;
+        busy = true; start.disabled = true; d.querySelector('#fx-still').disabled = true;
+        const controller = new AbortController(); exportCancel = () => controller.abort();
+        try {
+          status.textContent = '准备视频渲染…';
+          const blob = await record({ file: currentFile, p: { ...p }, width: w, height: h, duration, signal: controller.signal,
+            onProgress: t => { d.querySelector('progress').value = t; status.textContent = `正在渲染 ${stamp(t)} / ${stamp(duration)}`; } });
+          if (!controller.signal.aborted && !disposed) { download(blob, `eyesball-${p.preset}.webm`); status.textContent = '导出完成'; }
+        } catch (err) { if (d.open) status.textContent = err.message; }
+        finally {
+          busy = false; exportCancel = null; start.disabled = false; d.querySelector('#fx-still').disabled = false;
+          if (!disposed && !d.open) setPlaying(wasPlaying);
+        }
+      };
+    };
+
+    // Every preset uses the same renderer in the library previews and the editor.
+    form.querySelectorAll('.fx-preset').forEach((el, i) => {
+      const thumb = el.querySelector('canvas');
+      new Renderer(thumb).render(null, { ...defaults, preset: el.dataset.preset }, i * .9 + .2);
+    });
+    setDimensions(); updateControls(); paint(); raf = requestAnimationFrame(tick);
+    return () => {
+      disposed = true; ++loadVersion; cancelAnimationFrame(raf); exportCancel?.();
+      video.pause(); video.removeAttribute('src'); video.load(); if (url) URL.revokeObjectURL(url);
+    };
+  }
+
+  async function record({ file, p, width, height, duration, signal, onProgress }) {
+    if (!window.MediaRecorder || !HTMLCanvasElement.prototype.captureStream) throw Error('请使用新版 Chrome 或 Edge 来导出视频。');
+    if (document.hidden) throw Error('导出时请保持标签页可见。');
+    const mimeType = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'].find(m => MediaRecorder.isTypeSupported(m));
+    if (!mimeType) throw Error('浏览器不支持 WebM 录制。');
+    const canvas = document.createElement('canvas'); canvas.width = width; canvas.height = height;
+    const renderer = new Renderer(canvas);
+    const clip = file ? document.createElement('video') : null;
+    const stream = canvas.captureStream(30);
+    let audioContext, audioStream, source, recorder, url, frame, abort, hidden;
+    try {
+      if (clip) {
+        url = URL.createObjectURL(file); clip.playsInline = true; clip.preload = 'auto';
+        // Route the source audio directly into the export stream, without playing it through speakers.
+        audioContext = new AudioContext();
+        source = audioContext.createMediaElementSource(clip);
+        audioStream = audioContext.createMediaStreamDestination(); source.connect(audioStream);
+        audioStream.stream.getAudioTracks().forEach(track => stream.addTrack(track));
+        await audioContext.resume();
+        await new Promise((resolve, reject) => {
+          const timeout = setTimeout(() => finish(Error('读取原视频超时。')), 20000);
+          const finish = err => { clearTimeout(timeout); signal.removeEventListener('abort', cancel); clip.onloadeddata = clip.onerror = null; err ? reject(err) : resolve(); };
+          const cancel = () => finish(Error('已取消导出'));
+          if (signal.aborted) { cancel(); return; }
+          signal.addEventListener('abort', cancel, { once: true });
+          clip.onloadeddata = () => finish(); clip.onerror = () => finish(Error('无法读取原视频。'));
+          clip.src = url; clip.load();
+        });
+      }
+      if (signal.aborted) throw Error('已取消导出');
+      renderer.render(clip, p, 0);
+      const chunks = [];
+      recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 10000000 });
+      const result = new Promise((resolve, reject) => {
+        recorder.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+        recorder.onstop = () => resolve(new Blob(chunks, { type: mimeType }));
+        recorder.onerror = () => reject(Error('视频编码失败。'));
+      });
+      // Attach a rejection handler immediately while the frame loop is active.
+      result.catch(() => {});
+      recorder.start(500);
+      if (clip) await clip.play();
+      const started = performance.now();
+      await new Promise((resolve, reject) => {
+        const finish = err => { cancelAnimationFrame(frame); document.removeEventListener('visibilitychange', hidden); err ? reject(err) : resolve(); };
+        abort = () => finish(Error('已取消导出'));
+        if (signal.aborted) { abort(); return; }
+        signal.addEventListener('abort', abort, { once: true });
+        hidden = () => { if (document.hidden) finish(Error('标签页已隐藏，请保持前台重新导出。')); };
+        document.addEventListener('visibilitychange', hidden);
+        const next = now => {
+          if (document.hidden) { finish(Error('标签页已隐藏，请保持前台重新导出。')); return; }
+          if (recorder.state === 'inactive') { finish(Error('视频录制提前结束。')); return; }
+          const t = clip ? clip.currentTime : Math.min(duration, (now - started) / 1000);
+          renderer.render(clip, p, t); onProgress(t);
+          if (clip ? clip.ended || t >= duration : t >= duration) finish();
+          else frame = requestAnimationFrame(next);
+        };
+        frame = requestAnimationFrame(next);
+      });
+      recorder.stop();
+      const blob = await result;
+      if (blob.size < 512) throw Error('浏览器未生成有效视频，请重试。');
+      return await finalizeDuration(blob, duration);
+    } finally {
+      if (abort) signal.removeEventListener('abort', abort);
+      if (hidden) document.removeEventListener('visibilitychange', hidden);
+      cancelAnimationFrame(frame);
+      if (recorder && recorder.state !== 'inactive') recorder.stop();
+      stream.getTracks().forEach(track => track.stop());
+      if (clip) { clip.pause(); clip.removeAttribute('src'); clip.load(); }
+      if (url) URL.revokeObjectURL(url);
+      source?.disconnect();
+      if (audioContext && audioContext.state !== 'closed') await audioContext.close();
+    }
+  }
+
+  return { open };
+})();
