@@ -1,5 +1,6 @@
 window.LayerLab = (() => {
   const names = {
+    ...Vortex.names,
     lamp:'路灯',pulse:'脉冲折线',sign:'街道路牌',disc:'实心圆',brush:'笔刷环',fan:'透视扇网',edge:'实拍描边',paper:'纯色底板', ink:'实拍剪影', sky:'天空染色', crop:'实拍切片', staff:'透视五线谱', notes:'漂浮音符',
     grid:'透视线网', orbit:'同心轨道', cloud:'等高线', cut:'负形弧面', check:'透明格纹', ribbon:'点阵线束',
     scan:'扫描细线', ring:'渐变环', glow:'柔光球', beads:'残影圆点', chip:'色卡与色值', title:'动态文字',
@@ -8,6 +9,7 @@ window.LayerLab = (() => {
   const filters = ['edge','spin','mirror','glitch','invert','wipe'];
   const cyan='#00fff3', blue='#100aff', white='#ffffff', black='#0c0b10';
   const defaults = {
+    ...Vortex.defaults,
     sign:{text:'60'},disc:{alt:black},fan:{n:25},brush:{n:9},paper:{color:white}, sky:{color:blue,n:50,y:32}, ink:{n:50},crop:{n:48},
     staff:{color:white,n:5}, notes:{color:white,n:10}, grid:{n:11}, orbit:{n:3},
     cloud:{n:5}, ribbon:{n:11},scan:{n:72,alpha:40},ring:{color:cyan,n:35},
@@ -19,6 +21,7 @@ window.LayerLab = (() => {
       blend:'source-over',hidden:false,move:'none',fade:0,...defaults[type],...extra};
   }
   function recipe(key) {
+    if(key==='vortex')return Vortex.recipe(make);
     const city=[make('sky',50,30,110,0,100,{fade:15}),make('staff',25,72,105),
       make('staff',76,79,120,0,100,{angle:180,color:blue,n:8}),make('notes',43,64)];
     const print=[make('paper'),make('scan',31,33),make('ribbon',39,69,90),
@@ -297,8 +300,9 @@ window.LayerLab = (() => {
   }
   function draw(c,source,layers,time,duration) {
     const {width:w,height:h}=c.canvas,scale=Math.min(w/900,h/540);
-    c.drawImage(source,0,0,w,h);
     const at=100*time/duration;
+    if(source===backdrop && layers.some(l=>l.vortex&&l.type==='doubleEye'&&l.start<=at&&at<l.end))source=Vortex.eye();
+    c.drawImage(source,0,0,w,h);
     for(const l of layers){
       if(l.hidden||at<l.start||(at>=l.end&&l.end<100))continue;
       const u=Math.min(1,(at-l.start)/(l.end-l.start)),t=(time-(l.start?duration*l.start/100:0))*l.speed;
@@ -311,12 +315,14 @@ window.LayerLab = (() => {
         if(l.move==='float')c.translate(30*scale*sin(t),24*scale*cos(t*2));
         c.rotate(l.angle*PI/180+(l.move==='turn'?t:0));
         const z=scale*l.size/100*(l.move==='grow'?.15+ease(u)*1.5:1);
-        c.scale(z,z);graphic(c,l,t,source);
+        c.scale(z,z);
+        if(Object.hasOwn(Vortex.names,l.type))Vortex.draw(c,l,source,u,l.vortex?u*l.speed*(l.end-l.start)*.065:t);
+        else graphic(c,l,t,source);
       }
       c.restore();
     }
   }
-  const specs={fan:['线数',2,65],brush:['笔触',1,25],
+  const specs={...Vortex.specs,fan:['线数',2,65],brush:['笔触',1,25],
     sky:['亮部范围',1,100],ink:['明暗分界',1,99],crop:['取样宽度 %',5,100],staff:['线条数',1,18],
     notes:['音符数',1,44],grid:['网格数',3,32],orbit:['圈数',1,10],cloud:['轮廓数',1,20],check:['格数',4,50],
     ribbon:['线束数',1,28],scan:['划线数',1,180],ring:['环宽',1,100],beads:['圆点数',1,30],title:['重复',1,6],
@@ -384,8 +390,8 @@ window.LayerLab = (() => {
     const $=s=>root.querySelector(s);
     const btn=(a,s)=>'<button type="button" data-action="'+a+'">'+s+'</button>';
     const opts=o=>Object.entries(o).map(([k,v])=>'<option value="'+k+'">'+v+'</option>').join('');
-    root.innerHTML='<div class="ll-actions">'+btn('mix','整段转场')+btn('print','白底线稿')+btn('dark','黑白回声')+btn('city','街景音轨')+'</div>'+
-      '<p class="fx-help">组合会替换当前图层，可撤销。蓝色条表示图层时段，亮点表示正在显示。整段转场默认关闭黑白闪切。'+btn('flash','切换闪切')+'</p>'+
+    root.innerHTML='<div class="ll-actions">'+btn('vortex','新 · 星球穿梭')+btn('mix','街景转场')+btn('replay','▶ 从头播放')+'</div><div class="ll-actions">'+btn('print','白底线稿')+btn('dark','黑白回声')+btn('city','街景音轨')+'</div>'+
+      '<p class="fx-help">组合会替换当前图层，可撤销。蓝色条表示图层时段，亮点表示正在显示。快速闪切默认关闭。'+btn('flash','切换闪切')+'</p>'+
       '<div class="ll-actions"><select id="ll-add" aria-label="选择元素">'+opts(names)+'</select>'+btn('add','＋ 添加')+'</div>'+
       '<div class="ll-actions">'+btn('active','定位当前')+btn('undo','撤销')+btn('redo','重做')+btn('save','存组合')+btn('load','读取')+btn('clear','清空')+'</div>'+
       '<div id="ll-list"></div><div id="ll-edit"></div>';
@@ -394,14 +400,19 @@ window.LayerLab = (() => {
     const nav=document.createElement('div');
     nav.className='ll-nav';
     const chapters=[['街景',.74],['路牌',1.78],['线稿',2.47],['旋转',2.67],['扇网',3.28],['撕裂',3.88],['反相',4.46],['镜像',5.13],['开窗',5.28]];
-    nav.innerHTML=chapters.map(([title,t])=>'<button type="button" data-jump="'+t+'">'+title+'</button>').join('');
+    let vortexMode;
+    function chaptersFor(mode){
+      if(vortexMode===mode)return;
+      vortexMode=mode;
+      nav.innerHTML=(mode?Vortex.chapters:chapters).map(([title,t])=>'<button type="button" data-jump="'+t+'">'+title+'</button>').join('');
+    }
     canvas.closest('.workspace-shell').querySelector('.timeline-track').replaceChildren(nav);
     const track=canvas.closest('.workspace-shell').querySelector('.timeline-track');
     const label=document.createElement('span');label.id='clip-label';label.hidden=true;track.append(label);
     const caption=document.createElement('b');caption.textContent='自由合成';track.append(caption);
     nav.onclick=e=>{
       if(!e.target.dataset.jump)return;
-      const pct=100*Number(e.target.dataset.jump)/5.95145;
+      const pct=100*Number(e.target.dataset.jump)/(vortexMode?156:5.95145);
       seek(pct);
       const i=p.layers.findLastIndex(l=>!l.hidden&&l.start<=pct&&pct<l.end);
       if(i>=0){index=i;refresh()}
@@ -412,7 +423,8 @@ window.LayerLab = (() => {
     function push(s){if(past.at(-1)!==s)past.push(s);if(past.length>60)past.shift();future=[]}
     function restore(s){[p.layers,index]=JSON.parse(s)}
     function refresh(){
-      nav.hidden=!p.layers.some(l=>l.flash);caption.hidden=!nav.hidden;
+      chaptersFor(p.layers.some(l=>l.vortex));
+      nav.hidden=!p.layers.some(l=>l.flash||l.vortex);caption.hidden=!nav.hidden;
       const l=current(),list=$('#ll-list');
       list.innerHTML=p.layers.map((item,i)=>'<div class="ll-row '+(i===index?'selected':'')+'">'+
         btn('eye'+i,item.hidden?'隐藏':'显示')+'<button type="button" data-id="'+i+'" data-action="pick'+i+'">'+(i+1)+'　'+names[item.type]+
@@ -428,10 +440,13 @@ window.LayerLab = (() => {
       const movable=!['spin','mirror','glitch','invert','ink','edge','paper'].includes(type);
       edit.innerHTML='<div class="ll-actions"><strong>'+names[type]+'</strong>'+btn('copy','复制')+btn('del','删除')+'</div>'+
         (movable?'<p class="fx-help">拖动画面移动当前层，点图层名跳到可见区间。</p>':'')+
-        (['title','sign'].includes(type)?'<input class="fx-text" data-k="text" maxlength="80" aria-label="标题文字">':'')+
+        (typeof l.text==='string'?'<input class="fx-text" data-k="text" maxlength="80" aria-label="标题文字">':'')+
         (specs[type]?range('n',...specs[type]):'')+
-        (!['mirror','glitch','invert','crop'].includes(type)?color('color','主色'):'')+
-        (['chip','ink','wipe','sign','disc'].includes(type)?color('alt','辅色'):'')+
+        (type==='doubleEye'?'<p class="fx-help">适合稳定眼部特写。先将瞳距调到 0，拖动画面让圆心对准瞳孔，再拉开瞳距。</p>'+range('radius','瞳孔半径',5,175):'')+
+        (type==='orb'?select('flight','飞行',{still:'原位',away:'远离',zoom:'冲向镜头',fly:'斜向飞出'}):'')+
+        (type==='helix'?range('weight','线宽',.2,5,.1):'')+
+        (!['mirror','glitch','invert','crop','twirl'].includes(type)?color('color','主色'):'')+
+        (['chip','ink','wipe','sign','disc'].includes(type)||Vortex.defaults[type]?.alt?color('alt','辅色'):'')+
         range('alpha','不透明度',0,100)+select('blend','混合',{ 'source-over':'正常',multiply:'正片叠底',screen:'滤色',difference:'差值',overlay:'叠加',lighter:'加亮'})+
         (movable?range('size','缩放 %',5,340)+range('x','水平 %',-50,150)+range('y','垂直 %',-50,150):'')+
         (movable&&!['sky','wipe'].includes(type)?range('angle','旋转 °',-180,180)+select('move','运动',{none:'原位',turn:'自转',slide:'横移',float:'漂浮',grow:'放大'}):'')+
@@ -458,6 +473,11 @@ window.LayerLab = (() => {
         if(i>=0){index=i;refresh()}else Lab.toast('此处仅有原片');
         return;
       }
+      if(a==='replay'){
+        seek(0);
+        canvas.closest('.workspace-shell').querySelector('#play').click();
+        return;
+      }
       if(a==='save'){
         try{localStorage.setItem('eyesball.layers.1',snap());Lab.toast('组合已保存在此浏览器，不含视频')}
         catch{Lab.toast('无法使用本地存储')}return;
@@ -465,7 +485,7 @@ window.LayerLab = (() => {
       if(a==='flash'){
         push(snap());
         const flash=ls.filter(l=>l.flash);
-        if(!flash.length){Lab.toast('整段转场包含此选项');return}
+        if(!flash.length){Lab.toast('请先选择星球穿梭或街景转场');return}
         const hide=flash.some(l=>!l.hidden);
         flash.forEach(l=>l.hidden=hide);
         Lab.toast(hide?'已关闭快速闪切':'已开启快速闪切');refresh();return;
@@ -491,6 +511,8 @@ window.LayerLab = (() => {
           const j=i+(a.startsWith('up')?1:-1);
           if(!ls[j])return;
           [ls[j],ls[i]]=[ls[i],ls[j]];index=j;
+        }else if(a==='vortex'){
+          p.layers=recipe(a);index=p.layers.findIndex(l=>l.type==='helix');seek(84);
         }else{p.layers=recipe(a);index=a==='mix'?p.layers.findIndex(l=>l.type==='chip'):p.layers.length-1;seek(a==='mix'?41:38)}
       }
       refresh();
