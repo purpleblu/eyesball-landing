@@ -3,6 +3,8 @@ window.Vortex = (() => {
   const red='#ff243f', blush='#ffbcc9', white='#fffdfa', ink='#100d14', teal='#00d7ce';
   const code='if (time > 0) { return value; } else { loop(); } ';
   const items={
+    arcType:['弧形排字',ink,'弧度',162,20,350,{text:'SOURCE / MOTION / EYESBALL / '}],
+    smear:['像素拉伸',ink,'拉伸宽度',56,1,100],
     iris:['虹膜光场',white,'光圈半径',235,60,520,{alt:'#211c20'}],
     orb:['条纹星球',red,'条纹数',14,0,48,{alt:'#390619',flight:'still'}],
     shards:['碎片穿梭',red,'碎片数',108,10,240,{alt:white}],
@@ -50,11 +52,14 @@ window.Vortex = (() => {
     bg(66,102,ink);
     add('diptych',66,102);
     add('orbit',66,102,50,48,100,{alpha:26});
+    add('arcType',70,73,50,77,152,{fade:15});
+    add('smear',71,74,33,50,100,{n:67});
     add('star',74,84,76,48,86,{fade:24});
     add('glyph',78,102,26,21,69,{fade:12});
     add('tunnel',82,103,50,34,120,{fade:8});
     add('orb',82,103,50,34,134,{flight:'zoom',color:white,alt:blush});
     bg(102,122,ink);
+    add('tunnel',102,115,34,33,103,{color:white,alt:blush,angle:-54,n:3,fade:14});
     add('burst',102,121,64,43,120,{color:blush});
     add('shards',102,121,64,43,110,{color:blush,alt:ink});
     add('orb',102,121,64,43,91,{color:white,alt:blush,flight:'away'});
@@ -99,6 +104,25 @@ window.Vortex = (() => {
     };
     c.fillStyle=c.strokeStyle=color;c.textAlign='center';c.textBaseline='middle';
     switch(type){
+      case 'arcType':{
+        const letters=Array.from(text);
+        const sweep=n*PI/180;
+        c.scale(1,.66);
+        c.font='900 '+Math.min(56,310*sweep/Math.max(1,letters.length))+'px Arial';
+        letters.forEach((ch,i)=>{
+          const b=sweep*((i+.5)/letters.length-.5)+.27*sin(t*3);
+          c.save();c.rotate(b);c.fillText(ch,0,-224);c.restore();
+        });break;
+      }
+      case 'smear':{
+        const W=c.canvas.width,H=c.canvas.height,b=scratch(c,W,H),m=c.getTransform();
+        b.drawImage(c.canvas,0,0);
+        const x=Math.max(0,Math.min(W-1,Math.round(m.e))),span=Math.min(W-x,W*n/100);
+        c.resetTransform();
+        const length=span*Math.max(.01,sin(PI*p));
+        c.drawImage(b.canvas,x,0,1,H,x,0,length,H);
+        break;
+      }
       case 'iris':{
         const r=l.open?n:Math.max(1,n*(.18+2.9*p**4));
         const g=c.createRadialGradient(0,0,r*.74,0,0,r*1.18);
@@ -126,7 +150,7 @@ window.Vortex = (() => {
           c.save();c.rotate(b);c.translate(r,0);c.rotate(.55*sin(i*2+t));
           c.globalAlpha*=.28+.7*rand(i+31);
           if(type==='burst'){
-            c.lineWidth=.7+rand(i+5)*7;line(-r*.65,0,s*2,rand(i+5)*12);
+            c.lineWidth=.7+rand(i+5)**3*16;line(-r*.65,0,s*2,rand(i+5)*12);
             line(0,5,s*1.6,4);
           }else{
             c.fillStyle=i%5?color:alt;
@@ -168,6 +192,11 @@ window.Vortex = (() => {
         }break;
       case 'diptych':{
         const down=smooth((p-.32)*2.6);
+        if(down>0){
+          const g=c.createLinearGradient(0,-270,0,-270+320*down);
+          g.addColorStop(0,'#b5b2b7');g.addColorStop(1,'#0f0c13');
+          c.fillStyle=g;c.fillRect(-1000,-270,2000,320*down);
+        }
         c.translate(0,320*down);
         c.fillStyle=alt;c.fillRect(-1024,-270,2048,540);
         for(const side of [-1,1]){
@@ -206,7 +235,7 @@ window.Vortex = (() => {
           for(let i=0;i<48*n;i++){
             const f=i/(48*n),b=T*(f*n*.65+j/3)+a*.28;
             const r=k*(12+255*f**2),x=r*cos(b),y=.55*r*sin(b*1.32);
-            c.save();c.translate(x,y);c.rotate(b+1.57);const z=k*(.16+f*f*1.7);
+            c.save();c.translate(x,y);c.rotate(b+1.57);const z=k*(.19+f*f*1.9);
             c.scale(z,z*(1+.46*cos(2*b)));c.fillText(letters[i%letters.length],0,0);c.restore();
           }
         }break;
@@ -216,10 +245,13 @@ window.Vortex = (() => {
         c.lineWidth=l.weight;
         for(let i=0;i<94*n;i++){
           const f=i/(94*n),b=f*T*n+a*.46,r=(22+173*f*f)*k;
-          const x=r*cos(b)-140*f*f,y=r*sin(b);
-          c.save();c.translate(x,y);c.rotate(b*.7+t);
-          const s=k*(2+16*f**3)*(l.vortex?1+1.3*smooth((p-.52)*5):1);
-          c.strokeRect(-s*.5,-s*.5,s,s);c.restore();
+          const depth=f*f,shake=sin(i*82.1+t)*f*4;
+            const x=(r+shake)*cos(b)-145*depth+25*sin(b*.44)*depth;
+            const y=(r+shake)*sin(b)-122*depth**3+21*depth*cos(b*2.4);
+          c.save();c.translate(x,y);c.rotate(b*.7+t+f*sin(i*.72)*.67);
+          const s=k*(2+23*f**3)*(l.vortex?1+1.3*smooth((p-.52)*5):1);
+          c.scale(.44+.56*Math.abs(sin(b*.52)),1);
+            c.strokeRect(-s*.5,-s*.5,s,s);c.restore();
         }break;
       }
       case 'stream':

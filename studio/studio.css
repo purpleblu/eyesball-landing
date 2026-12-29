@@ -158,3 +158,44 @@ body.is-studio{background:#080808;color:#f6f5f2;min-height:100dvh}
 #ll-guide button:hover{box-shadow:inset 0 0 0 1px white}
 .video-workspace .ll-focus{outline:2px solid #ff529a;outline-offset:2px;border-radius:5px}
 @media(max-width:900px),(max-height:510px){#ll-guide{left:16px;bottom:16px}#ll-guide.at-top{bottom:auto;top:16px}}
+
+.lab-nav .lib-open{border:1px solid #ff74aa;color:#ff8abc;font:inherit;background:none;border-radius:30px;cursor:pointer;padding:6px 15px;white-space:nowrap}
+.lab-nav .lib-open:hover,#layer-lab [data-action=library]{color:#151416;background:#ff70aa}
+.fxlib{position:fixed;inset:0;margin:auto;background:#f7f6f3;color:#181719;border:none;padding:20px;width:min(980px,94vw);height:min(784px,90dvh);max-width:none;max-height:none;border-radius:16px;font:14px/1.45 Arial,"Microsoft YaHei",sans-serif;box-shadow:0 20px 90px #0004}
+.fxlib[open]{display:flex;flex-direction:column;gap:13px}
+.fxlib::backdrop{background:#1210169c}
+.fxlib button{font:inherit;cursor:pointer;background:none;border:0;color:inherit}
+.fxlib header,.lib-meta,.lib-card span{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.fxlib header strong{font-size:20px;white-space:nowrap}
+.fxlib header input{flex:1;min-width:0;max-width:530px;border:1px solid #d4d1cf;border-radius:9px;font:inherit;padding:11px;color:inherit;background:white}
+.fxlib header button{font-size:26px;line-height:1}
+.lib-tabs{display:flex;gap:6px;flex-wrap:wrap}
+.lib-tabs button,.lib-empty button{border:1px solid #ddd9d7;border-radius:20px;padding:6px 11px;font-size:13px;background:white}
+.lib-tabs button[aria-pressed=true],.lib-tabs button:hover{color:white;background:#181719;border-color:#181719}
+.lib-meta{color:#615d60;font-size:12px}
+.lib-meta input{accent-color:#db216d;vertical-align:middle}
+.lib-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(198px,1fr));gap:12px;align-content:start;overflow:auto;overscroll-behavior:contain;padding:3px 6px 8px 3px}
+.lib-grid article{position:relative;min-width:0}
+.lib-grid .lib-card{width:100%;display:block;text-align:left;padding:0;border-radius:10px;overflow:hidden;background:white;box-shadow:0 0 0 1px #e0dddb}
+.lib-card:hover,.lib-card:focus-visible{outline:2px solid #ff529a}
+.lib-card canvas{display:block;width:100%;height:auto}
+.lib-card span{padding:10px 9px 4px;align-items:start}
+.lib-card small{color:#ad164f;white-space:nowrap}
+.lib-card em{font:12px/1.5 Arial,sans-serif;color:#656165;display:block;padding:0 9px 11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lib-grid .lib-star{position:absolute;top:6px;right:6px;border-radius:50%;width:30px;height:30px;background:#131116cc;color:white;font-size:19px;line-height:1;padding:0}
+.lib-grid .lib-star[aria-pressed=true]{color:#ff82b5}
+.lib-empty{grid-column:1/-1;padding:40px 0;text-align:center}.lib-empty button{margin-top:14px}
+@media(max-width:700px){
+ .fxlib{padding:12px;gap:9px;width:96vw;height:95dvh;font-size:12px}
+ .fxlib header strong{font-size:16px}.lib-tabs button{font-size:12px;padding:4px 8px}
+ .lib-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .lib-card span{flex-wrap:wrap;gap:2px 6px}.lib-meta{font-size:10px}
+ .lab-nav nav{gap:9px}.lab-nav .lib-open{padding:5px 9px}
+ .lab-nav nav{flex-wrap:wrap;justify-content:flex-end;row-gap:3px}
+}
+
+.ll-find{display:flex;gap:6px;align-items:center}
+.ll-find input[type=search]{font:12px Arial,sans-serif;min-width:0;flex:1;padding:7px 8px;border:1px solid #8886;border-radius:6px;background:white}
+.ll-find label{white-space:nowrap;cursor:pointer}.ll-find input{vertical-align:middle;accent-color:#ff529a}
+#layer-lab #ll-add{width:40%}
+.lib-tabs{gap:5px}.lib-tabs button{padding-inline:9px}

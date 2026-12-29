@@ -3,7 +3,7 @@ const portfolio='https://purpleblu.github.io/roaming-cinema/portfolio/#eyesball'
 const reduced=matchMedia('(prefers-reduced-motion:reduce)').matches;
 window.studioNav=()=>`<header class="lab-nav">
   <a class="wordmark" href="#/" aria-label="Eyesball 创作平台首页"><img src="../assets/mark.svg" alt="">EYESBALL</a>
-  <nav>${location.hash.startsWith('#/')&&location.hash!=='#/'?'<a href="#/">← 工具首页</a>':'<a href="'+portfolio+'">作品集 ↗</a>'}
+  <nav><button class="lib-open" type="button">特效库</button>${location.hash.startsWith('#/')&&location.hash!=='#/'&&location.hash!=='#/library'?'<a href="#/">← 工具首页</a>':'<a href="'+portfolio+'">作品集 ↗</a>'}
   <a href="../">交互官网 ↗</a></nav>
 </header>`;
 
@@ -82,13 +82,21 @@ let cleanup,generation=0;
 async function route(){
  const current=++generation;
  cleanup?.();cleanup=null;document.querySelectorAll('dialog').forEach(d=>d.remove());
- const page=location.hash.slice(2);
+ const [page,query]=location.hash.slice(2).split('?');
  const fn=page==='typography'?Lab.workspace:page==='motion'?Motion.open:page==='layers'?app=>VideoWorkspace.open(app,true):page==='effects'?VideoWorkspace.open:studio;
  document.title=({typography:'三维动态文字',motion:'动态图形',layers:'图层合成',effects:'视频特效'})[page]||'视觉创作平台';
  document.title+=' · Eyesball Studio';
  document.body.classList.toggle('is-studio',fn===studio);
  window.scrollTo(0,0);
- const dispose=await fn(app);
+ const work=fn(app);
+ const library=app.querySelector('.lib-open');
+ if(library)library.onclick=()=>FXLibrary.open(fn===studio?'':page);
+ if(page==='library'){
+   history.replaceState(null,'','#/');
+   FXLibrary.open('');
+ }
+ const dispose=await work;
+ if(current===generation)FXLibrary.mount(page,new URLSearchParams(query).get('fx'));
  if(current===generation)cleanup=dispose;else dispose?.();
 }
 window.addEventListener('hashchange',route);

@@ -10,7 +10,7 @@ window.LayerLab = (() => {
   const cyan='#00fff3', blue='#100aff', white='#ffffff', black='#0c0b10';
   const defaults = {
     ...Vortex.defaults,
-    sign:{text:'60'},disc:{alt:black},fan:{n:25},brush:{n:9},paper:{color:white}, sky:{color:blue,n:50,y:32}, ink:{n:50},crop:{n:48},
+    sign:{text:'60'},disc:{alt:black},fan:{n:25},brush:{n:9},paper:{color:white}, sky:{color:blue,n:50,y:32,mask:'sky'}, ink:{n:50},crop:{n:48},
     staff:{color:white,n:5}, notes:{color:white,n:10}, grid:{n:11}, orbit:{n:3},
     cloud:{n:5}, ribbon:{n:11},scan:{n:72,alpha:40},ring:{color:cyan,n:35},
     glow:{color:cyan}, beads:{n:6},chip:{color:cyan,alt:blue},title:{text:'[MATTE]',n:1},
@@ -66,6 +66,8 @@ window.LayerLab = (() => {
       put('check',a+.21*f,b,61,66,82);
       put('ring',a+.38*f,b,42,56,95);
       put('disc',a+.40*f,a+.5*f,72,58,100,{color:white});
+      put('disc',a+.41*f,a+.52*f,69,83,94,{color:white});
+      put('disc',a+.42*f,a+.53*f,87,88,88,{color:white});
       put('beads',a+.40*f,a+.51*f,73,60,90);
       put('spin',a+.4*f,b,50,50,100,{n:turn});
     }
@@ -97,6 +99,9 @@ window.LayerLab = (() => {
     put('glitch',3.73,4.083);
     put('brush',3.966,4.083,82,55,97);
     put('wipe',4.083,4.184,39,52,60,{color:white,alt:black});
+    put('lamp',4.083,4.15,39,47,65);
+    put('scan',4.083,4.15,48,60,122,{n:86});
+    put('brush',4.134,4.166,76,48,106,{color:white});
     put('ink',4.217,4.7,50,50,100,{color:white,alt:black,n:24});
     put('edge',4.217,4.7,50,50,100,{color:white});
     put('windows',4.217,4.7,63,39,128,{color:white});
@@ -197,15 +202,19 @@ window.LayerLab = (() => {
         }break;
       case 'ring':{
         c.rotate(t);const g=c.createConicGradient(0,0,0);
-        g.addColorStop(0,color+'00');g.addColorStop(.38,color);g.addColorStop(.72,color+'99');g.addColorStop(1,color+'00');
-        c.strokeStyle=g;c.lineWidth=2*n;circle(0,0,148+12*sin(2*t));break;
+        g.addColorStop(0,color+'00');g.addColorStop(.38,color+'ee');g.addColorStop(.72,color+'99');g.addColorStop(1,color+'00');
+        c.strokeStyle=g;
+        const radius=148+12*sin(2*t);
+        c.save();c.globalAlpha*=.19;
+        for(let j=0;j<8;j++){c.lineWidth=2*n*(.61+.104*j);circle(0,0,radius,false)}
+        c.restore();break;
       }
       case 'glow':{
         const r=41+7*cos(3*t),g=c.createRadialGradient(0,0,0,0,0,r);
         g.addColorStop(0,color);g.addColorStop(1,color+'00');c.fillStyle=g;circle(0,0,r,true);break;
       }
       case 'beads':
-        for(let i=0;i<n;i++){c.fillStyle=color+Math.round(255*(1-i/n)).toString(16).padStart(2,'0');circle(35*i,30*sin(t*2+i*.45),16,true)}
+        for(let i=0;i<n;i++){c.fillStyle=color+Math.round(255*((i+1)/n)).toString(16).padStart(2,'0');circle(35*i,30*sin(t*2+i*.45),16,true)}
         break;
       case 'chip':
         c.font='10px monospace';
@@ -220,7 +229,17 @@ window.LayerLab = (() => {
         c.font='9px monospace';
         for(let i=0;i<n;i++){
           const d=12*(i+(t%1));c.strokeRect(-240-d,-130+d,480,260);
-          line(-240-d,-112+d,240-d,-112+d);c.fillText('○ ○ ○    COMPOSITION / '+String(i+1).padStart(2,'0'),-232-d,-118+d);
+          line(-240-d,-112+d,240-d,-112+d);
+          if(i%3===0){
+            c.save();c.globalAlpha*=.62;
+            for(let j=0;j<9;j++){
+              const y=-88+d+21*j;
+              c.fillText('▣  '+String(j+1).padStart(2,'0')+'   Layer  /  '+String(i+j),-233-d,y);
+              line(-240-d,y+5,-114-d,y+5);
+              c.fillRect(-100-d+rand(j)*42,y-3,rand(j+i)*155,2);
+            }
+            c.restore();
+          }c.fillText('○ ○ ○    COMPOSITION / '+String(i+1).padStart(2,'0'),-232-d,-118+d);
         }break;
       case 'notes':
       case 'staff':
@@ -289,7 +308,9 @@ window.LayerLab = (() => {
         }else if(type==='sky'){
           const x=(i/4%w)/w-l.x/100,y=Math.floor(i/4/w)/h-l.y/100;
           const a=Math.max(0,1-(x*x+y*y)*34000/(l.size*l.size));
-          d[i+3]=255*a*Math.min(1,Math.max(0,(v+Math.max(0,d[i+2]-d[i])-255+n*2.55)/35));
+          const blue=d[i+2]-d[i],green=d[i+1]-d[i];
+          const key=l.mask==='sky'?Math.min(1,Math.max(0,(blue-22+n*.28)/28))*Math.min(1,Math.max(0,(green+3)/16)):1;
+          d[i+3]=255*a*key*Math.min(1,Math.max(0,(v+Math.max(0,blue)-255+n*2.55)/35));
           d[i]=fg[0];d[i+1]=fg[1];d[i+2]=fg[2];
         }else if(type==='ink'){
           const k=v<n*2.55?fg:bg;d[i]=k[0];d[i+1]=k[1];d[i+2]=k[2];
@@ -343,7 +364,7 @@ window.LayerLab = (() => {
     const [skip,back,next]=card.querySelectorAll('button');
     const steps=[
       ['#fx-upload','先试试示例','点 ▶ 看效果，也可以点「导入视频」换成自己的素材。'],
-      ['#ll-add','叠加一个效果','从下拉菜单选元素，点「＋ 添加」。想只看自己的组合，先点「清空」。'],
+      ['#ll-add','叠加一个效果','打开「特效库」看缩略图，点卡片添加。也可以用旁边的分类菜单。'],
       ['#ll-list','调整图层','点图层名，下方就能改参数。用 ↑ ↓ 调顺序，满意后点「导出素材」。']
     ];
     let step=0,target;
@@ -392,9 +413,11 @@ window.LayerLab = (() => {
     const opts=o=>Object.entries(o).map(([k,v])=>'<option value="'+k+'">'+v+'</option>').join('');
     root.innerHTML='<div class="ll-actions">'+btn('vortex','新 · 星球穿梭')+btn('mix','街景转场')+btn('replay','▶ 从头播放')+'</div><div class="ll-actions">'+btn('print','白底线稿')+btn('dark','黑白回声')+btn('city','街景音轨')+'</div>'+
       '<p class="fx-help">组合会替换当前图层，可撤销。蓝色条表示图层时段，亮点表示正在显示。快速闪切默认关闭。'+btn('flash','切换闪切')+'</p>'+
-      '<div class="ll-actions"><select id="ll-add" aria-label="选择元素">'+opts(names)+'</select>'+btn('add','＋ 添加')+'</div>'+
+      '<div class="ll-actions">'+btn('library','特效库')+'<select id="ll-add" aria-label="选择元素">'+Object.entries(FXLibrary.groups).map(([group,ids])=>'<optgroup label="'+group+'">'+opts(Object.fromEntries(ids.split(' ').map(id=>[id,names[id]])))+'</optgroup>').join('')+'</select>'+btn('add','＋ 添加')+'</div>'+
       '<div class="ll-actions">'+btn('active','定位当前')+btn('undo','撤销')+btn('redo','重做')+btn('save','存组合')+btn('load','读取')+btn('clear','清空')+'</div>'+
-      '<div id="ll-list"></div><div id="ll-edit"></div>';
+      '<div class="ll-find"><input type="search" id="ll-find" placeholder="搜索已有图层" aria-label="搜索已有图层"><label><input type="checkbox" id="ll-live">只看当前画面</label></div><div id="ll-list"></div><p id="ll-none" hidden>没有匹配的图层</p><div id="ll-edit"></div>';
+    const find=$('#ll-find'),liveOnly=$('#ll-live'),empty=$('#ll-none');
+    find.oninput=liveOnly.onchange=()=>listTime(now());
     $('#ll-add').value='ribbon';
     guide(canvas.closest('.workspace-shell'));
     const nav=document.createElement('div');
@@ -442,13 +465,14 @@ window.LayerLab = (() => {
         (movable?'<p class="fx-help">拖动画面移动当前层，点图层名跳到可见区间。</p>':'')+
         (typeof l.text==='string'?'<input class="fx-text" data-k="text" maxlength="80" aria-label="标题文字">':'')+
         (specs[type]?range('n',...specs[type]):'')+
+        (type==='sky'?select('mask','染色范围',{sky:'优先蓝天 · 保护建筑',full:'全部亮部 · 适合阴天'}):'')+
         (type==='doubleEye'?'<p class="fx-help">适合稳定眼部特写。先将瞳距调到 0，拖动画面让圆心对准瞳孔，再拉开瞳距。</p>'+range('radius','瞳孔半径',5,175):'')+
         (type==='orb'?select('flight','飞行',{still:'原位',away:'远离',zoom:'冲向镜头',fly:'斜向飞出'}):'')+
         (type==='helix'?range('weight','线宽',.2,5,.1):'')+
-        (!['mirror','glitch','invert','crop','twirl'].includes(type)?color('color','主色'):'')+
+        (!['mirror','glitch','invert','crop','twirl','smear'].includes(type)?color('color','主色'):'')+
         (['chip','ink','wipe','sign','disc'].includes(type)||Vortex.defaults[type]?.alt?color('alt','辅色'):'')+
         range('alpha','不透明度',0,100)+select('blend','混合',{ 'source-over':'正常',multiply:'正片叠底',screen:'滤色',difference:'差值',overlay:'叠加',lighter:'加亮'})+
-        (movable?range('size','缩放 %',5,340)+range('x','水平 %',-50,150)+range('y','垂直 %',-50,150):'')+
+        (type==='smear'?range('x','取样位置 %',0,99):movable?range('size','缩放 %',5,340)+range('x','水平 %',-50,150)+range('y','垂直 %',-50,150):'')+
         (movable&&!['sky','wipe'].includes(type)?range('angle','旋转 °',-180,180)+select('move','运动',{none:'原位',turn:'自转',slide:'横移',float:'漂浮',grow:'放大'}):'')+
         (!['mirror','invert','ink','edge','sky','paper'].includes(type)?range('speed','速度',0,4,.05):'')+
         '<div class="ll-actions">'+btn('start','此处入')+btn('end','此处出')+btn('jump','定位')+'</div>'+
@@ -466,6 +490,10 @@ window.LayerLab = (() => {
       const a=e.target.closest('button')?.dataset.action;
       if(!a)return;
       const l=current(),i=Number(a.match(/\d+/)?.[0]),ls=p.layers;
+      if(a==='library'){FXLibrary.open('layers',true);return}
+      if(['add','mix','vortex','city','dark','print','clear','load'].includes(a))find.value='';
+      if(a==='add')FXLibrary.recent('layer-'+$('#ll-add').value);
+      if(['mix','vortex','city','dark','print'].includes(a))FXLibrary.recent('set-'+a);
       if(a==='active'){
         seek(now());
         const live=ls.map((l,i)=>!l.hidden&&l.start<=now()&&now()<l.end?i:-1).filter(i=>i>=0);
@@ -547,7 +575,7 @@ window.LayerLab = (() => {
       l.x=Math.max(-50,Math.min(150,Math.round(d.a+100*(e.clientX-d.x)/d.w)));
       l.y=Math.max(-50,Math.min(150,Math.round(d.b+100*(e.clientY-d.y)/d.h)));
       for(const k of ['x','y']){
-        const input=$('[data-k='+k+']');input.value=l[k];input.nextElementSibling.value=l[k];
+        const input=$('[data-k='+k+']');if(!input)continue;input.value=l[k];input.nextElementSibling.value=l[k];
       }
       paint();
     };
@@ -561,10 +589,17 @@ window.LayerLab = (() => {
         listTime(at);
       }};
     function listTime(at){
+      const q=find.value.trim().toLowerCase();
+      let visible=0;
       root.querySelectorAll('[data-id]').forEach(b=>{
         const l=p.layers[+b.dataset.id];
-        b.classList.toggle('live',!!l&&!l.hidden&&l.start<=at&&at<l.end);
+        const active=!!l&&!l.hidden&&l.start<=at&&(at<l.end||l.end===100);
+        b.classList.toggle('live',active);
+        const hide=!l||(liveOnly.checked&&!active)||!!(q&&!(names[l.type]+' '+l.type+' '+(l.text||'')).toLowerCase().includes(q));
+        if(b.parentElement.hidden!==!!hide)b.parentElement.hidden=!!hide;
+        if(!hide)visible++;
       });
+      empty.hidden=visible>0||!p.layers.length;
     }
   }
   let backdrop;
@@ -605,5 +640,5 @@ window.LayerLab = (() => {
     rect(-620+((t*230)%1500),60,105,17,'#262c39');
     c.restore();return backdrop;
   }
-  return {draw,mount,recipe,demo};
+  return {draw,mount,recipe,demo,make,names};
 })();
