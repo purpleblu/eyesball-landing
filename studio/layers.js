@@ -322,6 +322,64 @@ window.LayerLab = (() => {
     ribbon:['线束数',1,28],scan:['划线数',1,180],ring:['环宽',1,100],beads:['圆点数',1,30],title:['重复',1,6],
     windows:['窗口数',1,35],spin:['转角 °',-360,360],mirror:['分屏',2,5],glitch:['切片数',1,160],wipe:['波峰数',3,15]
   };
+  function guide(shell){
+    const key='eyesball.layers.guide.v1';
+    const host=shell.querySelector('.preview-tools > span');
+    host.innerHTML='<button type="button" class="button" aria-expanded="false" aria-controls="ll-guide">? 新手指引</button>';
+    const trigger=host.firstElementChild;
+    const card=document.createElement('aside');
+    card.id='ll-guide';
+    card.hidden=true;
+    card.setAttribute('aria-label','图层合成新手指引');
+    card.innerHTML='<div aria-live="polite"><strong></strong><p></p></div>'+
+      '<div class="ll-buttons"><button type="button">跳过</button><button type="button">上一步</button><button type="button">下一步 →</button></div>';
+    shell.append(card);
+    const [skip,back,next]=card.querySelectorAll('button');
+    const steps=[
+      ['#fx-upload','先试试示例','点 ▶ 看效果，也可以点「导入视频」换成自己的素材。'],
+      ['#ll-add','叠加一个效果','从下拉菜单选元素，点「＋ 添加」。想只看自己的组合，先点「清空」。'],
+      ['#ll-list','调整图层','点图层名，下方就能改参数。用 ↑ ↓ 调顺序，满意后点「导出素材」。']
+    ];
+    let step=0,target;
+    function closeGuide(){
+      target?.classList.remove('ll-focus');
+      card.hidden=true;
+      trigger.setAttribute('aria-expanded','false');
+      try{localStorage.setItem(key,'done')}catch{}
+    }
+    function show(i,manual=true){
+      target?.classList.remove('ll-focus');
+      step=i;
+      const [selector,title,tip]=steps[i];
+      target=shell.querySelector(selector);
+      if(i===1)target=target.parentElement;
+      if(manual){
+        target.closest('details').open=true;
+        target.scrollIntoView({block:'nearest',behavior:'instant'});
+      }
+      target.classList.add('ll-focus');
+      card.querySelector('strong').textContent=(i+1)+' / 3　'+title;
+      card.querySelector('p').textContent=tip;
+      back.hidden=!i;
+      next.textContent=i===2?'知道了':'下一步 →';
+      skip.textContent=i===2?'关闭':'跳过';
+      card.hidden=false;
+      trigger.setAttribute('aria-expanded','true');
+      if(manual&&matchMedia('(max-width:900px)').matches){
+        target.scrollIntoView({block:'center',behavior:'instant'});
+        card.classList.toggle('at-top',target.getBoundingClientRect().top>innerHeight/2);
+      }else card.classList.toggle('at-top',!manual&&matchMedia('(max-width:900px)').matches);
+    }
+    trigger.onclick=()=>card.hidden?show(0):closeGuide();
+    skip.onclick=closeGuide;
+    back.onclick=()=>show(step-1);
+    next.onclick=()=>step===2?closeGuide():show(step+1);
+    shell.addEventListener('keydown',e=>{
+      if(e.key==='Escape'&&!card.hidden)closeGuide();
+    });
+    try{if(!localStorage.getItem(key)){show(0,false);localStorage.setItem(key,'seen')}}catch{}
+  }
+
   function mount(root,canvas,p,paint,now,seek){
     const $=s=>root.querySelector(s);
     const btn=(a,s)=>'<button type="button" data-action="'+a+'">'+s+'</button>';
@@ -332,6 +390,7 @@ window.LayerLab = (() => {
       '<div class="ll-actions">'+btn('active','定位当前')+btn('undo','撤销')+btn('redo','重做')+btn('save','存组合')+btn('load','读取')+btn('clear','清空')+'</div>'+
       '<div id="ll-list"></div><div id="ll-edit"></div>';
     $('#ll-add').value='ribbon';
+    guide(canvas.closest('.workspace-shell'));
     const nav=document.createElement('div');
     nav.className='ll-nav';
     const chapters=[['街景',.74],['路牌',1.78],['线稿',2.47],['旋转',2.67],['扇网',3.28],['撕裂',3.88],['反相',4.46],['镜像',5.13],['开窗',5.28]];
