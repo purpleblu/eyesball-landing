@@ -149,7 +149,7 @@ window.VideoWorkspace = (() => {
 
     function setDimensions() {
       if(layered){
-        if(!url){$('#fx-filename').textContent='Eyesball · 城市示例';width=1280;height=720;duration=5.95145}
+        if(!url){$('#fx-filename').textContent='Eyesball · 日落海湾';width=1280;height=720;duration=5.95145}
         p.duration=duration;
       }
       const [w, h] = dimension(width, height, 960);
@@ -498,13 +498,14 @@ window.VideoWorkspace = (() => {
       new Renderer(thumb).render(null, { ...defaults, preset: el.dataset.preset }, i === 0 ? 6 : i * .9 + .2);
     });
     if(layered){
-      time=2.47;setDimensions();timeline.step=.001;
+      time=.57;setDimensions();timeline.step=.001;
       editor=LayerLab.mount($('#layer-lab'),canvas,p,paint,()=>+(100*time/duration).toFixed(1),pct=>{
         timeline.value=pct*duration/100;timeline.oninput();
-      });
+      },()=>setPlaying(false));
     }
     setDimensions(); updateControls(); paint(); raf = requestAnimationFrame(tick);
     return () => {
+      editor?.dispose();
       disposed = true; ++loadVersion; cancelAnimationFrame(raf); exportCancel?.();
       video.pause(); video.removeAttribute('src'); video.load(); if (url) URL.revokeObjectURL(url);
     };

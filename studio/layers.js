@@ -319,11 +319,67 @@ window.LayerLab = (() => {
       b.putImageData(im,0,0);c.drawImage(tmp,0,0);
     }
   }
-  function draw(c,source,layers,time,duration) {
+  const rendered=new WeakMap();
+  function hitLayers(canvas,x,y,layers,tolerance){
+    const frame=rendered.get(canvas);
+    if(!frame)return [];
+    const {source,time,duration}=frame,at=100*time/duration;
+    const w=canvas.width,h=canvas.height,probe=document.createElement('canvas');
+    probe.width=w;probe.height=h;
+    const c=probe.getContext('2d',{willReadFrequently:true});
+    const hits=[],near=[],base=[];
+    let xx=1,xy=0,yx=0,yy=1;
+    for(let i=layers.length-1;i>=0;i--){
+      const l=layers[i];
+      if(l.hidden||!l.alpha||at<l.start||(at>=l.end&&l.end<100))continue;
+      const u=(at-l.start)/(l.end-l.start),t=(time-duration*l.start/100)*l.speed;
+      const hit={i,xx,xy,yx,yy};
+      if(l.type==='spin'){
+        const b=-(l.angle+l.n*ease(u)*l.speed)*PI/180,cs=cos(b),sn=sin(b),a=x-w/2,d=y-h/2;
+        x=cs*a-sn*d+w/2;y=sn*a+cs*d+h/2;
+        [xx,xy,yx,yy]=[cs*xx-sn*yx,cs*xy-sn*yy,sn*xx+cs*yx,sn*xy+cs*yy];
+        if(x<0||x>=w||y<0||y>=h){base.push(hit);break}
+        continue;
+      }
+      if(l.type==='mirror'){
+        const a=l.n*x/w,b=l.n*y/h,sx=Math.floor(a)%2?-1:1,sy=Math.floor(b)%2?-1:1;
+        x=w*(sx<0?1-a%1:a%1);y=h*(sy<0?1-b%1:b%1);
+        xx*=sx*l.n;xy*=sx*l.n;yx*=sy*l.n;yy*=sy*l.n;
+        continue;
+      }
+      if(l.type==='glitch'){
+        const f=Math.floor(t*15);
+        for(let j=l.n;j>0;j--){
+          const top=rand(j+f*71)*h,dx=(rand(j*72+f)-.5)*w*.33;
+          if(y>=top&&y<top+1+rand(j+f)*h*.043&&x-dx>=0&&x-dx<w){x-=dx;break}
+        }
+        continue;
+      }
+      if(['invert','twirl','smear'].includes(l.type))continue;
+      if(['iris','paper','ink'].includes(l.type)){base.push(hit);if(l.alpha===100&&l.blend==='source-over')break;continue}
+      c.clearRect(0,0,w,h);
+      draw(c,source,[{...l,blend:'source-over'}],time,duration,true);
+      const r=Math.ceil(tolerance),size=2*r+1,rgba=c.getImageData(Math.floor(x)-r,Math.floor(y)-r,size,size).data;
+      let dist=Infinity;
+      for(let j=3;j<rgba.length;j+=4)if(rgba[j]>10){
+        const k=(j-3)/4;
+        dist=Math.min(dist,(k%size-r)**2+(Math.floor(k/size)-r)**2);
+      }
+      if(dist>r*r)continue;
+      if(['sky','edge','wipe','diptych'].includes(l.type))base.push(hit);
+      else (dist<=4?hits:near).push(hit);
+    }
+    return [...hits,...near,...base];
+  }
+
+  function draw(c,source,layers,time,duration,solo=false) {
     const {width:w,height:h}=c.canvas,scale=Math.min(w/900,h/540);
     const at=100*time/duration;
     if(source===backdrop && layers.some(l=>l.vortex&&l.type==='doubleEye'&&l.start<=at&&at<l.end))source=Vortex.eye();
-    c.drawImage(source,0,0,w,h);
+    if(!solo){
+      rendered.set(c.canvas,{source,time,duration});
+      c.drawImage(source,0,0,w,h);
+    }
     for(const l of layers){
       if(l.hidden||at<l.start||(at>=l.end&&l.end<100))continue;
       const u=Math.min(1,(at-l.start)/(l.end-l.start)),t=(time-(l.start?duration*l.start/100:0))*l.speed;
@@ -365,7 +421,7 @@ window.LayerLab = (() => {
     const steps=[
       ['#fx-upload','先试试示例','点 ▶ 看效果，也可以点「导入视频」换成自己的素材。'],
       ['#ll-add','叠加一个效果','打开「特效库」看缩略图，点卡片添加。也可以用旁边的分类菜单。'],
-      ['#ll-list','调整图层','点图层名，下方就能改参数。用 ↑ ↓ 调顺序，满意后点「导出素材」。']
+      ['#ll-list','调整图层','点画面选中元素。时间轴上拖色条移动，拖两端改时长。']
     ];
     let step=0,target;
     function closeGuide(){
@@ -407,7 +463,7 @@ window.LayerLab = (() => {
     try{if(!localStorage.getItem(key)){show(0,false);localStorage.setItem(key,'seen')}}catch{}
   }
 
-  function mount(root,canvas,p,paint,now,seek){
+  function mount(root,canvas,p,paint,now,seek,pause){
     const $=s=>root.querySelector(s);
     const btn=(a,s)=>'<button type="button" data-action="'+a+'">'+s+'</button>';
     const opts=o=>Object.entries(o).map(([k,v])=>'<option value="'+k+'">'+v+'</option>').join('');
@@ -440,12 +496,26 @@ window.LayerLab = (() => {
       const i=p.layers.findLastIndex(l=>!l.hidden&&l.start<=pct&&pct<l.end);
       if(i>=0){index=i;refresh()}
     };
-    let index=p.layers.findIndex(l=>l.type==='chip'),past=[],future=[],drag;
+    let index=p.layers.findIndex(l=>l.type==='staff'&&l.start<=now()&&l.end>now()),past=[],future=[],drag;
     const current=()=>p.layers[index];
     const snap=()=>JSON.stringify([p.layers,index]);
     function push(s){if(past.at(-1)!==s)past.push(s);if(past.length>60)past.shift();future=[]}
     function restore(s){[p.layers,index]=JSON.parse(s)}
+    const timeline=EditTimeline(canvas.closest('.workspace-shell'),p,names,{
+      seek,pause,remember:()=>push(snap()),
+      select(i){index=i;refresh()},
+      change(i,at){
+        const l=p.layers[i];
+        for(const k of ['start','end']){
+          const input=$('[data-k='+k+']');
+          input.value=l[k];input.nextElementSibling.value=(+l[k].toFixed(2))+'%';
+        }
+        const bar=$('.selected i');bar.style.left=l.start+'%';bar.style.width=l.end-l.start+'%';
+        seek(at);listTime(at);
+      }
+    });
     function refresh(){
+      timeline.rebuild(index);
       chaptersFor(p.layers.some(l=>l.vortex));
       nav.hidden=!p.layers.some(l=>l.flash||l.vortex);caption.hidden=!nav.hidden;
       const l=current(),list=$('#ll-list');
@@ -462,7 +532,7 @@ window.LayerLab = (() => {
       const select=(k,label,o)=>'<label>'+label+'<select data-k="'+k+'">'+opts(o)+'</select></label>';
       const movable=!['spin','mirror','glitch','invert','ink','edge','paper'].includes(type);
       edit.innerHTML='<div class="ll-actions"><strong>'+names[type]+'</strong>'+btn('copy','复制')+btn('del','删除')+'</div>'+
-        (movable?'<p class="fx-help">拖动画面移动当前层，点图层名跳到可见区间。</p>':'')+
+        (movable?'<p class="fx-help">点选并拖动元素，重复点选可切换重叠图层。</p>':'')+
         (typeof l.text==='string'?'<input class="fx-text" data-k="text" maxlength="80" aria-label="标题文字">':'')+
         (specs[type]?range('n',...specs[type]):'')+
         (type==='sky'?select('mask','染色范围',{sky:'优先蓝天 · 保护建筑',full:'全部亮部 · 适合阴天'}):'')+
@@ -557,23 +627,43 @@ window.LayerLab = (() => {
       if(k==='end')l.end=+Math.max(l.end,l.start+.1).toFixed(1);
       if(el.type==='range'){el.value=l[k];el.nextElementSibling.value=el.value}
       if(k==='start'||k==='end'){
-        const bar=$('.selected i');bar.style.left=l.start+'%';bar.style.width=(l.end-l.start)+'%';listTime(now());
+        timeline.write(index);const bar=$('.selected i');bar.style.left=l.start+'%';bar.style.width=(l.end-l.start)+'%';listTime(now());
       }
       paint();
     };
     root.onchange=()=>before=snap();
     canvas.style.touchAction='none';
+    let prior;
     canvas.onpointerdown=e=>{
-      if(!current()||canvas.style.cursor!=='move')return;
+      if(e.button!==0||drag||canvas.closest('.workspace-shell').querySelector('#reset-camera').getAttribute('aria-pressed')==='true')return;
       const r=canvas.getBoundingClientRect(),s=Math.min(r.width/canvas.width,r.height/canvas.height);
-      push(snap());canvas.setPointerCapture(e.pointerId);
-      drag={x:e.clientX,y:e.clientY,a:current().x,b:current().y,w:s*canvas.width,h:s*canvas.height};
+      const x=(e.clientX-r.left-r.width/2)/s+canvas.width/2,y=(e.clientY-r.top-r.height/2)/s+canvas.height/2;
+      if(x<0||y<0||x>=canvas.width||y>=canvas.height)return;
+      pause();
+      const hits=hitLayers(canvas,x,y,p.layers,Math.min(24,(e.pointerType==='touch'?10:5)/s));
+      const cycle=prior&&Math.hypot(x-prior.x,y-prior.y)<5/s&&performance.now()-prior.when<1200;
+      let hit=hits[cycle?(hits.findIndex(o=>o.i===index)+1)%hits.length:0];
+      if(!hit)return;
+      find.value='';
+      prior={x,y,when:performance.now()};
+      index=hit.i;refresh();
+      const panel=root.closest('.parameters'),edit=$('#ll-edit');
+      if(panel&&matchMedia('(min-width:901px)').matches){
+        const dy=edit.getBoundingClientRect().top-panel.getBoundingClientRect().top;
+        if(dy>panel.clientHeight-145||dy<0)panel.scrollTop+=dy-185;
+      }
+      if(canvas.style.cursor!=='move')return;
+      canvas.setPointerCapture(e.pointerId);
+      drag={x:e.clientX,y:e.clientY,a:current().x,b:current().y,w:s*canvas.width,h:s*canvas.height,hit};
     };
     canvas.onpointermove=e=>{
       if(!drag||!current())return;
-      const d=drag,l=current();
-      l.x=Math.max(-50,Math.min(150,Math.round(d.a+100*(e.clientX-d.x)/d.w)));
-      l.y=Math.max(-50,Math.min(150,Math.round(d.b+100*(e.clientY-d.y)/d.h)));
+      const d=drag,l=current(),dx=e.clientX-d.x,dy=e.clientY-d.y;
+      if(!d.moved&&Math.hypot(dx,dy)<3)return;
+      if(!d.moved){push(snap());d.moved=true;prior=null}
+      const {xx,xy,yx,yy}=d.hit;
+      l.x=Math.max(-50,Math.min(150,Math.round(d.a+100*(xx*dx+xy*dy)/d.w)));
+      l.y=Math.max(-50,Math.min(150,Math.round(d.b+100*(yx*dx+yy*dy)/d.h)));
       for(const k of ['x','y']){
         const input=$('[data-k='+k+']');if(!input)continue;input.value=l[k];input.nextElementSibling.value=l[k];
       }
@@ -582,9 +672,10 @@ window.LayerLab = (() => {
     canvas.onlostpointercapture=()=>drag=null;
     refresh();
     let last=-1;
-    return {reset(){push(snap());p.layers=recipe('mix');index=0;refresh()},
+    return {dispose:timeline.dispose,reset(){push(snap());p.layers=recipe('mix');index=0;refresh()},
       update(at){
-        if(Math.abs(last-at)<.15)return;
+        timeline.update(at);
+        if(Math.abs(last-at)<.001)return;
         last=at;
         listTime(at);
       }};
@@ -597,48 +688,13 @@ window.LayerLab = (() => {
         b.classList.toggle('live',active);
         const hide=!l||(liveOnly.checked&&!active)||!!(q&&!(names[l.type]+' '+l.type+' '+(l.text||'')).toLowerCase().includes(q));
         if(b.parentElement.hidden!==!!hide)b.parentElement.hidden=!!hide;
+        timeline.filter(+b.dataset.id,!!hide);
         if(!hide)visible++;
       });
       empty.hidden=visible>0||!p.layers.length;
     }
   }
   let backdrop;
-  function demo(t){
-    if(!backdrop){backdrop=document.createElement('canvas');backdrop.width=1280;backdrop.height=720}
-    const c=backdrop.getContext('2d');
-    const rect=(x,y,w,h,color)=>{c.fillStyle=color;c.fillRect(x,y,w,h)};
-    const sky=c.createLinearGradient(0,0,0,440);
-    sky.addColorStop(0,'#719ed6');sky.addColorStop(1,'#fffaf3');
-    rect(0,0,1280,720,sky);
-    c.save();c.translate(640+12*sin(t),405);c.scale(1+.04*t,1+.04*t);
-    rect(-740,0,1480,330,'#656572');
-    for(let side of [-1,1]){
-      c.save();c.scale(side,1);
-      for(let j=12;j>=0;j--){
-        const z=1/(1+.43*j),x=382*z,w=245*z,h=(470+rand(j+side)*240)*z;
-        c.save();c.translate(x,127*z);c.transform(1,.28,0,1,0,0);
-        rect(0,-h,w,h,['#e8e4dc','#888d98','#b9bdc4','#c8bbad'][(j+2+side)%4]);
-        for(let i=1;i<14;i++)for(let k=0;k<6;k++){
-          rect((k+.2)*w/6,-h+i*h/15,w*.13,h*.04,rand(j*9+i+k)>.8?'#d4ecf6':'#38445a');
-        }
-        rect(0,-h*.16,w,h*.14,'#283042');rect(0,-h*.22,w,h*.053,j%2?'#cf472f':'#f6eee2');
-        c.restore();
-      }
-      c.beginPath();c.moveTo(0,0);c.lineTo(740,228);c.lineTo(740,300);c.fillStyle='#bdbbc1';c.fill();
-      c.restore();
-    }
-    for(let i=-7;i<=7;i++)rect(i*91-22,184,56,51,'#ebe9df');
-    rect(-710,-86,1420,52,'#81899a');rect(-710,-72,1420,7,'#dde3e8');
-    for(let i=-700;i<=700;i+=9)rect(i,-108,2,23,'#3c4350');
-    rect(-710,-110,1420,3,'#363849');
-    rect(-38,-295,11,463,'#242837');rect(-240,-230,494,6,'#323244');
-    for(let x of [-250,170]){
-      rect(x,-239,82,30,'#151720');
-      rect(x+56,-235,21,21,'#53f99c');
-    }
-    rect(-630+((t*230)%1500),56,134,46,'#eeeeec');
-    rect(-620+((t*230)%1500),60,105,17,'#262c39');
-    c.restore();return backdrop;
-  }
+  function demo(t){return backdrop=Coast.draw(t)}
   return {draw,mount,recipe,demo,make,names};
 })();
