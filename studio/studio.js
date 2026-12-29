@@ -30,12 +30,17 @@ async function studio(){
  <a class="screen fx-screen" href="#/effects" aria-label="打开视频特效工作台"><canvas width="216" height="384"></canvas><span>GLITCH JUMP<br><small>VIDEO FX</small></span></a>
  <a href="#/effects"><em>03</em><div><h2>Video Effects</h2><p>视频特效　/　导入人物素材，叠加点线、标签与表情</p></div><b>↗</b></a>
  </article>
+ <article>
+ <a class="screen layer-screen" href="#/layers" aria-label="打开图层合成"><canvas width="780" height="390"></canvas></a>
+ <a href="#/layers"><em>04</em><div><h2>Layer Lab</h2><p>图层合成　/　叠加图形、文字与视频转场</p></div><b>↗</b></a>
+ </article>
  </div>
  <footer><span>本地渲染 · PNG / WebM</span><span>Eyesball × 锁骨荡秋千</span></footer>
  </main>`;
  const draw=makeEye(),eye=app.querySelector('.eye-print');
  eye.append(draw(1,0,0));
  const host=app.querySelector('#sample3d'),motion=app.querySelector('.motion-screen canvas');
+ const art=app.querySelector('.layer-screen canvas').getContext('2d'),layers=LayerLab.recipe('print');
  const effects=new VideoEffects.Renderer(app.querySelector('.fx-screen canvas'));
  const p={...Lab.defaults,text:'eyesball',font:'code',size:2.65,depth:.55,bevel:.055,color:'#ff529a',animation:'assemble',rotateX:-14,rotateY:-18,rotateZ:-10,background:'#101010',material:'plastic',transparent:true};
  let press;
@@ -60,6 +65,7 @@ async function studio(){
   dirty=false;
   draw(1-Math.sin(Math.min(1,(time%5)/.3)*Math.PI)**6,mx,my);
   Motion.draw(motion,preset,time);
+  LayerLab.draw(art,motion,layers,time,Infinity);
   effects.render(null,VideoEffects.defaults,time%VideoEffects.demoDuration);
   if(scene&&!paused&&!scene.interacting&&now-(scene.lastInteraction||-1e4)>1500){
    p.rotateY+=dt*13;scene.render(p.duration);
@@ -77,8 +83,8 @@ async function route(){
  const current=++generation;
  cleanup?.();cleanup=null;document.querySelectorAll('dialog').forEach(d=>d.remove());
  const page=location.hash.slice(2);
- const fn=page==='typography'?Lab.workspace:page==='motion'?Motion.open:page==='effects'?VideoWorkspace.open:studio;
- document.title=({typography:'三维动态文字',motion:'动态图形',effects:'视频特效'})[page]||'视觉创作平台';
+ const fn=page==='typography'?Lab.workspace:page==='motion'?Motion.open:page==='layers'?app=>VideoWorkspace.open(app,true):page==='effects'?VideoWorkspace.open:studio;
+ document.title=({typography:'三维动态文字',motion:'动态图形',layers:'图层合成',effects:'视频特效'})[page]||'视觉创作平台';
  document.title+=' · Eyesball Studio';
  document.body.classList.toggle('is-studio',fn===studio);
  window.scrollTo(0,0);

@@ -303,10 +303,11 @@ window.VideoEffects = (() => {
 
     render(video, p, t, original = false) {
       const { canvas } = this, W = canvas.width, H = canvas.height, c = canvas.getContext('2d');
-      const source = this.source(video, t);
+      const source = p.layers && !video ? LayerLab.demo(t) : this.source(video, t);
       c.clearRect(0, 0, W, H);
       c.textAlign = 'left'; c.textBaseline = 'alphabetic';
       if (original) { c.drawImage(source, 0, 0, W, H); return null; }
+      if (p.layers) { LayerLab.draw(c,source,p.layers,t,p.duration); return null; }
       const cycle = (t * p.speed % demoDuration + demoDuration) % demoDuration;
       const cuts = [[2.05, 'mesh'], [3.25, 'tags'], [4.8, 'ring'], [5.65, 'emoji'], [7.1, 'terminal'], [demoDuration, 'emoji']];
       const preset = p.preset === 'sequence' ? cuts.find(([end]) => cycle < end)[1] : p.preset;

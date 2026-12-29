@@ -56,15 +56,19 @@ window.VideoWorkspace = (() => {
     return new Blob([blob.slice(0, info.sizeOffset), encoded, blob.slice(info.start, info.end), duration, blob.slice(info.end)], { type: blob.type });
   }
 
-  function open(app) {
+  function open(app, layered = false) {
     const { section, slider, select, button, toast, modal, download, canvasBlob } = Lab;
     const p = { ...defaults };
+    let editor;
+    if(layered) p.layers=LayerLab.recipe('mix');
     const range = (k, label, min, max, step = 1) => slider(k, label, p[k], min, max, step);
     const color = (k, label) => `<label class="fx-color">${label}<input type="color" name="${k}" value="${p[k]}"></label>`;
     const panel = section('01', '素材 / Source', `
       <label class="fx-upload" id="fx-upload"><input type="file" id="fx-file" accept="video/*"><strong>＋ 导入视频</strong><span>点击或拖入本地视频</span></label>
       <div class="fx-source-info"><span id="fx-filename">Eyesball · 动作示例</span>${button('使用示例', 'fx-demo')}</div>
+      ${layered ? '<div id="layer-lab"></div><div hidden>' : ''}
       ${button('开启 AI 人像', 'fx-person')}
+      ${layered ? '</div>' : ''}
       <p class="fx-help">户外素材建议开启 AI 人像。首次使用需要联网加载模型，视频在本机处理。</p>`) +
       section('02', '效果库 / Presets', `<div class="fx-presets">${Object.entries(presets).map(([key, value]) =>
         `<button type="button" class="fx-preset" data-preset="${key}" aria-pressed="${p.preset === key}"><span class="fx-thumb fx-${key}"><canvas width="54" height="96"></canvas></span><span><strong>${value.title}</strong><small>${value.name}</small></span></button>`).join('')}</div><p class="fx-help" id="fx-description">${presets[p.preset].description}</p>`) +
@@ -103,6 +107,12 @@ window.VideoWorkspace = (() => {
         ${color('backdrop','纯色背景')}${range('speed','效果速度',.25,2.5,.05)}
       `);
     Lab.workspaceLayout(app, panel);
+    if(layered){
+      const root=app.querySelector('#layer-lab');
+      const source=root.closest('details');
+      root.nextElementSibling.nextElementSibling.hidden=true;
+      for(let el=source.nextElementSibling;el;el=el.nextElementSibling)if(el.matches('section,details,.panel-section,.control-section'))el.hidden=true;
+    }
     const $ = selector => app.querySelector(selector);
     $('.workspace-shell').classList.add('video-workspace');
     $('.tool-number').textContent = '03';
@@ -116,6 +126,13 @@ window.VideoWorkspace = (() => {
     $('#reset-camera').setAttribute('aria-pressed', 'false');
     $('.timeline-track span:last-child').textContent = 'VIDEO EFFECTS';
     $('.timeline-unit').textContent = 'SOURCE TIME';
+    if(layered){
+      $('.tool-number').textContent='04';
+      $('.workspace-toolbar h1').innerHTML='Layer Lab <span>图层合成</span>';
+      $('.panel-foot').textContent='EYESBALL ENGINE / 004';
+      $('.preview-tools > span').textContent='选择图层后，拖动画面调整位置';
+      $('.timeline-track span:last-child').textContent='LAYER LAB';
+    }
     const canvas = document.createElement('canvas');
     canvas.className = 'motion-art fx-art';
     $('#stage').append(canvas);
@@ -131,17 +148,22 @@ window.VideoWorkspace = (() => {
     let duration = demoDuration, width = 720, height = 1280, lastStatus = 0;
 
     function setDimensions() {
+      if(layered){
+        if(!url){$('#fx-filename').textContent='Eyesball · 城市示例';width=1280;height=720;duration=5.95145}
+        p.duration=duration;
+      }
       const [w, h] = dimension(width, height, 960);
       VideoEffects.resize(canvas, w, h);
       $('#frame-label').textContent = `${width} × ${height} / PREVIEW`;
       timeline.max = duration;
       $('.ruler').innerHTML = Array.from({ length: 6 }, (_, i) => `<span>${stamp(duration * i / 5).slice(0, 5)}</span>`).join('');
-      $('#clip-label').textContent = presets[p.preset].title.toUpperCase();
+      $('#clip-label').textContent = layered?'LAYER LAB':presets[p.preset].title.toUpperCase();
       $('#export').disabled = loading || !ready;
       $('#snapshot').disabled = loading || !ready;
     }
 
     function sync() {
+      editor?.update(100*time/duration);
       timeline.value = time;
       $('#time-label').textContent = `${stamp(time)} / ${stamp(duration)}`;
       play.textContent = playing ? 'Ⅱ' : '▶';
@@ -160,7 +182,7 @@ window.VideoWorkspace = (() => {
         toast('人像识别中断，已切换为背景取色。');
         return;
       }
-      if (!original && !form.elements.key.disabled && performance.now() - lastStatus > 220) {
+      if (!layered && !original && !form.elements.key.disabled && performance.now() - lastStatus > 220) {
         const status = !bounds ? ' · 未检测到主体，降低阈值或重新取色。' : bounds.coverage > .8 ? ' · 轮廓覆盖过大，请调整阈值或背景取色。' : ` · 轮廓覆盖 ${Math.round(bounds.coverage * 100)}%`;
         $('#fx-mask-status').textContent = status;
         lastStatus = performance.now();
@@ -268,7 +290,7 @@ window.VideoWorkspace = (() => {
       }
       form.querySelectorAll('.fx-preset').forEach(el => el.setAttribute('aria-pressed', String(el.dataset.preset === p.preset)));
       $('#fx-description').textContent = presets[p.preset].description;
-      $('#clip-label').textContent = presets[p.preset].title.toUpperCase();
+      $('#clip-label').textContent = layered?'LAYER LAB':presets[p.preset].title.toUpperCase();
     }
 
     function useDemo() {
@@ -394,6 +416,7 @@ window.VideoWorkspace = (() => {
       $('#export').disabled = loading || !ready;
       $('#sticker-name').textContent = '＋ 上传表情包';
       Object.assign(p, defaults);
+      editor?.reset();
       if (url && ready) p.background = renderer.backgroundColor(video);
       updateControls(); paint();
     };
@@ -402,8 +425,9 @@ window.VideoWorkspace = (() => {
       setPlaying(!playing); paint();
     };
     timeline.oninput = () => {
+      const next=Number(timeline.value);
       setPlaying(false);
-      time = Number(timeline.value);
+      time = next;
       if (url && ready) { video.currentTime = Math.min(time, Math.max(0, duration - .001)); sync(); }
       else paint();
     };
@@ -473,6 +497,12 @@ window.VideoWorkspace = (() => {
       const thumb = el.querySelector('canvas');
       new Renderer(thumb).render(null, { ...defaults, preset: el.dataset.preset }, i === 0 ? 6 : i * .9 + .2);
     });
+    if(layered){
+      time=2.47;setDimensions();timeline.step=.001;
+      editor=LayerLab.mount($('#layer-lab'),canvas,p,paint,()=>+(100*time/duration).toFixed(1),pct=>{
+        timeline.value=pct*duration/100;timeline.oninput();
+      });
+    }
     setDimensions(); updateControls(); paint(); raf = requestAnimationFrame(tick);
     return () => {
       disposed = true; ++loadVersion; cancelAnimationFrame(raf); exportCancel?.();

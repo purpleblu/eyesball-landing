@@ -120,3 +120,30 @@ body.is-studio{background:#080808;color:#f6f5f2;min-height:100dvh}
 #sticker-name {overflow-wrap:anywhere}
 .video-workspace .fx-upload {min-width:0;grid-template-columns:minmax(0,1fr)}
 .video-workspace .fx-preset strong {font-size:17px}
+
+.layer-screen canvas{width:100%;height:100%;display:block}
+@media(min-width:901px){.tools-pair{grid-template-columns:repeat(2,minmax(0,1fr))}}
+#layer-lab{font:12px/1.5 Arial,"Microsoft YaHei",sans-serif;min-width:0}
+#layer-lab button,#layer-lab select{font:inherit;color:inherit;cursor:pointer;background:transparent;border:1px solid #8886;border-radius:5px;padding:6px 5px;min-width:0}
+#layer-lab select option{background:#181818;color:white}
+#layer-lab button:hover,#layer-lab button[data-action=add]{background:#ff529a;color:#111}
+.ll-actions{display:flex;gap:4px;align-items:center;margin:7px 0}
+.ll-actions>*{flex:auto}
+#ll-list{position:relative;max-height:165px;overflow:auto;margin:10px 0;border-block:1px solid #8885;scrollbar-width:thin}
+.ll-row{display:grid;grid-template-columns:42px 1fr 32px 32px;gap:2px;padding:2px}
+#ll-list button{position:relative;border:0}
+#ll-list button[data-id]{text-align:left}
+#ll-list i{position:absolute;height:2px;bottom:0;background:#6696ff;pointer-events:none}
+#ll-list .live:after{content:"";position:absolute;right:4px;top:42%;width:6px;height:6px;border-radius:50%;background:#ff529a}
+.ll-row.selected{background:#ff529a38;box-shadow:inset 2px 0 #ff529a}
+#ll-edit label{display:flex;align-items:center;gap:10px;justify-content:space-between;min-height:33px}
+#ll-edit input[type=range]{min-width:0;width:45%;margin-left:auto;accent-color:#ff529a}
+#ll-edit output{min-width:36px;text-align:right;font:11px monospace}
+#ll-edit input[type=color]{padding:0;width:60px;height:25px;border:0;background:transparent}
+#ll-edit select{width:65%}
+.video-workspace [hidden]{display:none!important}
+
+.ll-nav{display:flex;width:100%;gap:3px;overflow:auto}
+.ll-nav button{flex:1;background:transparent;color:inherit;border:0;font:12px/22px Arial,sans-serif;white-space:nowrap;cursor:pointer}
+.ll-nav button:hover,.ll-nav button:focus-visible{background:#ff529a;color:black}
+@media(max-width:620px){.ll-nav button{font-size:10px;padding:0 2px}}
