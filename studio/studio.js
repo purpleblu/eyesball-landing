@@ -10,6 +10,7 @@ window.studioNav=()=>`<header class="lab-nav">
 async function studio(){
  app.innerHTML=studioNav()+`<main class="lab-home">
  <section class="mast-art">
+ <img class="artist-credit" src="../assets/eyesball-x-artist-name-white.png" alt="Eyesball × 锁骨荡秋千">
  <h1>STUDIO<span>.</span></h1>
  <div class="eye-print" aria-hidden="true"></div>
  <p>从<span>文字</span>、<span>图形</span>或<span>视频</span>开始，<br>做一段会动的画面。</p>
