@@ -64,20 +64,44 @@ window.VideoWorkspace = (() => {
     const panel = section('01', '素材 / Source', `
       <label class="fx-upload" id="fx-upload"><input type="file" id="fx-file" accept="video/*"><strong>＋ 导入视频</strong><span>点击或拖入本地视频</span></label>
       <div class="fx-source-info"><span id="fx-filename">Eyesball · 动作示例</span>${button('使用示例', 'fx-demo')}</div>
-      <p class="fx-help">全身、半身都可。建议固定机位、单色背景、人物与背景反差明显。</p>`) +
+      ${button('开启 AI 人像', 'fx-person')}
+      <p class="fx-help">户外素材建议开启 AI 人像。首次使用需要联网加载模型，视频在本机处理。</p>`) +
       section('02', '效果库 / Presets', `<div class="fx-presets">${Object.entries(presets).map(([key, value]) =>
         `<button type="button" class="fx-preset" data-preset="${key}" aria-pressed="${p.preset === key}"><span class="fx-thumb fx-${key}"><canvas width="54" height="96"></canvas></span><span><strong>${value.title}</strong><small>${value.name}</small></span></button>`).join('')}</div><p class="fx-help" id="fx-description">${presets[p.preset].description}</p>`) +
       section('03', '人物轮廓 / Mask',
-        select('key', '抠像方式', p.key, { color: '背景色键（纯色 / 绿幕）', dark: '暗色人物（亮背景）', light: '亮色人物（暗背景）' }) +
+        select('key', '抠像方式', p.key, { person: 'AI 人像（实景 / 单人）', color: '背景色键（纯色 / 绿幕）', dark: '暗色人物（亮背景）', light: '亮色人物（暗背景）' }) +
         `<div class="fx-color-row">${color('background', '背景取色')}${button('画面取色 ⊕', 'fx-pick')}</div>` +
         range('tolerance', '抠像阈值', 5, 245) +
         `<p class="fx-help">取色后提高阈值可去除更多近似背景色；太高会吞掉主体。<span id="fx-mask-status" role="status"></span></p>`) +
-      section('04', '视觉参数 / Look',
-        `<label class="field"><span>环绕文字（自定义）</span><input class="fx-text" type="text" name="ringText" maxlength="60" value="${p.ringText}"></label>` +
-        `<div class="fx-color-row">${color('ringColor', '文字颜色')}${color('backdrop', '背景颜色')}</div>` +
-        range('pixel', '剪影细节（短边格数）', 12, 100) + range('ringSize', '环绕文字大小', .5, 1.7, .05) +
-        range('tiles', '表情密度', 12, 55) + range('glitch', '数据故障密度', 0, 1.5, .05) + range('speed', '效果速度', .25, 2.5, .05));
-
+      section('04', '特效定制', `
+        <div data-for="mesh tags">
+          ${select('overlay','点线与标签背景',p.overlay,{video:'保留原片',silhouette:'黑色剪影',plain:'纯色背景'})}
+        </div>
+        <div data-for="mesh">
+          ${range('nodes','点线密度',12,180)}${range('rings','圆环数量',0,9)}
+          <div class="fx-color-row">${color('meshColor','点线与坐标')}</div>
+        </div>
+        <div data-for="tags">
+          <label class="field"><span>标签文字</span><input class="fx-text" name="tagText" maxlength="160" placeholder="留空生成数字，或输入 MOVE,跳跃,#"></label>
+          <p class="fx-help">用逗号分隔多组文字，# 会变成跳动数字。</p>
+          ${select('tagShape','标签形状',p.tagShape,{pill:'胶囊',round:'圆角矩形',rect:'矩形'})}
+          <div class="fx-color-row">${color('tagColor','文字')}${color('tagBg','底色')}</div>
+          ${range('tagSize','字号',8,36)}${range('tagDensity','标签密度',.3,2.5,.1)}${range('tagOpacity','底色不透明度',0,1,.01)}
+        </div>
+        <div data-for="emoji terminal">
+          <label class="field"><span>填充图案 · 单个 Emoji</span><input class="fx-text" name="emoji" maxlength="48" placeholder="粘贴表情，留空恢复默认"></label>
+          <div class="fx-choices">${['😹','💀','🔥','🫠','👁️','🌸'].map(icon => '<button type="button" data-icon="'+icon+'">'+icon+'</button>').join('')}</div>
+          <label class="fx-upload"><input id="sticker" type="file" accept="image/png,image/jpeg,image/webp,image/gif"><strong id="sticker-name">＋ 上传表情包</strong><span>PNG / JPG / WebP / GIF 首帧</span></label>
+          ${button('恢复默认图案','clear-sticker')}
+          ${range('tiles','表情密度',12,55)}
+        </div>
+        <div data-for="ring">
+          <label class="field"><span>环绕文字</span><input class="fx-text" name="ringText" maxlength="60" value="${p.ringText}"></label>
+          ${color('ringColor','文字颜色')}${range('pixel','剪影细节',12,100)}${range('ringSize','文字大小',.5,1.7,.05)}
+        </div>
+        <div data-for="terminal">${range('glitch','数据故障密度',0,1.5,.05)}</div>
+        ${color('backdrop','纯色背景')}${range('speed','效果速度',.25,2.5,.05)}
+      `);
     Lab.workspaceLayout(app, panel);
     const $ = selector => app.querySelector(selector);
     $('.workspace-shell').classList.add('video-workspace');
@@ -127,8 +151,16 @@ window.VideoWorkspace = (() => {
 
     function paint() {
       if (disposed || loading || !ready || (url && video.readyState < 2)) return;
-      const bounds = renderer.render(url ? video : null, p, time, original);
-      if (!original && performance.now() - lastStatus > 220) {
+      let bounds;
+      try { bounds = renderer.render(url ? video : null, p, time, original); }
+      catch (error) {
+        if (p.key !== 'person') throw error;
+        p.key = 'color';
+        updateControls();
+        toast('人像识别中断，已切换为背景取色。');
+        return;
+      }
+      if (!original && !form.elements.key.disabled && performance.now() - lastStatus > 220) {
         const status = !bounds ? ' · 未检测到主体，降低阈值或重新取色。' : bounds.coverage > .8 ? ' · 轮廓覆盖过大，请调整阈值或背景取色。' : ` · 轮廓覆盖 ${Math.round(bounds.coverage * 100)}%`;
         $('#fx-mask-status').textContent = status;
         lastStatus = performance.now();
@@ -148,7 +180,87 @@ window.VideoWorkspace = (() => {
       sync();
     }
 
+    let imageVersion = 0;
+    function setSticker(image, name, emoji = '') {
+      imageVersion++;
+      p.sticker = image;
+      p.emoji = emoji;
+      form.elements.emoji.value = emoji;
+      $('#sticker-name').textContent = name || '＋ 上传表情包';
+      paint();
+    }
+    $('#clear-sticker').onclick = () => setSticker(null);
+    form.querySelectorAll('[data-icon]').forEach(el => {
+      el.onclick = () => setSticker(null, '', el.dataset.icon);
+    });
+    $('#sticker').onchange = async event => {
+      const file = event.target.files[0];
+      event.target.value = '';
+      if (!file) return;
+      const version = ++imageVersion;
+      try {
+        const image = await createImageBitmap(file);
+        if (disposed || version !== imageVersion) { image.close(); return; }
+        const tile = document.createElement('canvas');
+        tile.width = tile.height = 192;
+        const scale = 192 / Math.max(image.width, image.height);
+        const w = image.width * scale, h = image.height * scale;
+        tile.getContext('2d').drawImage(image, (192-w)/2, (192-h)/2, w, h);
+        image.close();
+        setSticker(tile, file.name);
+      } catch { toast('图片解码失败，请选择 PNG、JPG、WebP 或 GIF。'); }
+    };
+
+    let modelVersion = 0;
+    async function selectPerson() {
+      if (!url || !ready) {
+        toast('请先导入人物视频，示例使用纯色抠像。');
+        updateControls();
+        return;
+      }
+      const version = ++modelVersion;
+      const source = url;
+      original = picking = false;
+      canvas.classList.remove('picking');
+      $('#fx-pick').setAttribute('aria-pressed', 'false');
+      $('#reset-camera').setAttribute('aria-pressed', 'false');
+      const active = playing;
+      setPlaying(false);
+      const field = form.elements.key;
+      field.disabled = true;
+      $('#fx-person').disabled = true;
+      $('#fx-person').textContent = '加载人像模型…';
+      $('#export').disabled = true;
+      $('#fx-mask-status').textContent = '正在加载人像模型…';
+      try {
+        const detector = await BodyFX.prepare();
+        if (disposed || version !== modelVersion || source !== url) return;
+        p.detector = detector;
+        p.key = 'person';
+        lastStatus = 0;
+        paint();
+      } catch (error) {
+        if (disposed || version !== modelVersion || source !== url) return;
+        p.key = 'color';
+        toast('人像识别加载失败，可重新选择 AI 人像或使用背景取色。');
+        console.warn(error);
+      } finally {
+        if (!disposed && version === modelVersion) {
+          field.disabled = false;
+          $('#export').disabled = loading || !ready;
+          updateControls();
+          if (source === url) setPlaying(active);
+        }
+      }
+    }
+
+    $('#fx-person').onclick = selectPerson;
     function updateControls() {
+      $('#fx-person').disabled = !url || !ready || p.key === 'person' || form.elements.key.disabled;
+      $('#fx-person').textContent = p.key === 'person' ? 'AI 人像已开启' : '开启 AI 人像';
+      form.querySelectorAll('[data-for]').forEach(group => {
+        group.hidden = p.preset !== 'sequence' && !group.dataset.for.split(' ').includes(p.preset);
+      });
       for (const el of form.elements) {
         if (!Object.hasOwn(p, el.name)) continue;
         el.value = p[el.name];
@@ -164,6 +276,7 @@ window.VideoWorkspace = (() => {
       setPlaying(false);
       video.removeAttribute('src'); video.load();
       if (url) URL.revokeObjectURL(url);
+      renderer.lastPose = null;
       url = null; currentFile = null; loading = false; ready = true;
       time = 0; duration = demoDuration; width = 720; height = 1280;
       p.background = '#ffffff'; p.key = 'color'; original = false; picking = false;
@@ -175,6 +288,7 @@ window.VideoWorkspace = (() => {
 
     async function load(file) {
       if (!file || busy || disposed) return;
+      renderer.lastPose = null;
       const version = ++loadVersion;
       setPlaying(false);
       video.removeAttribute('src'); video.load();
@@ -214,8 +328,19 @@ window.VideoWorkspace = (() => {
     form.onsubmit = e => e.preventDefault();
     form.oninput = ({ target: el }) => {
       if (!Object.hasOwn(p, el.name)) return;
+      if (el.name === 'key' && el.value === 'person') { selectPerson(); return; }
+      if (el.name === 'background') {
+        p.key = 'color';
+        form.elements.key.value = p.key;
+      }
+      if (el.name === 'emoji') {
+        imageVersion++;
+        p.sticker = null;
+        $('#sticker-name').textContent = '＋ 上传表情包';
+      }
       p[el.name] = typeof p[el.name] === 'number' ? Number(el.value) : el.value;
       if (el.type === 'range') el.previousElementSibling.querySelector('output').value = el.value;
+      if (el.name === 'key' || el.name === 'background') updateControls();
       paint();
     };
     $('#fx-file').onchange = e => { load(e.target.files[0]); e.target.value = ''; };
@@ -227,6 +352,9 @@ window.VideoWorkspace = (() => {
     form.querySelectorAll('.fx-preset').forEach(el => el.onclick = () => {
       p.preset = el.dataset.preset; original = false;
       $('#reset-camera').setAttribute('aria-pressed', 'false');
+      picking = false;
+      canvas.classList.remove('picking');
+      $('#fx-pick').setAttribute('aria-pressed', 'false');
       updateControls(); paint();
     });
 
@@ -260,6 +388,11 @@ window.VideoWorkspace = (() => {
       $('#reset-camera').setAttribute('aria-pressed', String(original)); paint();
     };
     $('#reset-params').onclick = () => {
+      imageVersion++;
+      modelVersion++;
+      form.elements.key.disabled = false;
+      $('#export').disabled = loading || !ready;
+      $('#sticker-name').textContent = '＋ 上传表情包';
       Object.assign(p, defaults);
       if (url && ready) p.background = renderer.backgroundColor(video);
       updateControls(); paint();
@@ -310,7 +443,7 @@ window.VideoWorkspace = (() => {
       const wasPlaying = playing;
       setPlaying(false);
       const [w, h] = dimension(width, height, 1920);
-      const d = modal('导出视频特效', `<p>${w} × ${h} / 30 FPS / ${stamp(duration)}</p><p class="fx-help">WebM 实时渲染整段视频，保留原片音频（如有）。导出时请保持此标签页可见。</p><progress max="${duration}" value="0"></progress><p role="status">准备就绪</p><div class="export-actions">${button('保存 PNG', 'fx-still')}${button('开始导出 WebM', 'fx-start', 'primary')}</div>`);
+      const d = modal('导出视频特效', `<p>${w} × ${h} / 最高 30 FPS / ${stamp(duration)}</p><p class="fx-help">WebM 实时渲染整段视频，保留原片音频（如有）。导出时请保持此标签页可见。</p><progress max="${duration}" value="0"></progress><p role="status">准备就绪</p><div class="export-actions">${button('保存 PNG', 'fx-still')}${button('开始导出 WebM', 'fx-start', 'primary')}</div>`);
       const status = d.querySelector('[role=status]'), start = d.querySelector('#fx-start');
       d.querySelector('#fx-still').onclick = snapshot;
       d.addEventListener('close', () => { exportCancel?.(); if (!disposed && !busy) setPlaying(wasPlaying); });
@@ -321,6 +454,10 @@ window.VideoWorkspace = (() => {
         try {
           status.textContent = '准备视频渲染…';
           const blob = await record({ file: currentFile, p: { ...p }, width: w, height: h, duration, signal: controller.signal,
+            onAnalyze: (i, count) => {
+              status.textContent = `分析人物动作 ${i} / ${count}`;
+              d.querySelector('progress').value = duration * i / count;
+            },
             onProgress: t => { d.querySelector('progress').value = t; status.textContent = `正在渲染 ${stamp(t)} / ${stamp(duration)}`; } });
           if (!controller.signal.aborted && !disposed) { download(blob, `eyesball-${p.preset}.webm`); status.textContent = '导出完成'; }
         } catch (err) { if (d.open) status.textContent = err.message; }
@@ -334,7 +471,7 @@ window.VideoWorkspace = (() => {
     // Every preset uses the same renderer in the library previews and the editor.
     form.querySelectorAll('.fx-preset').forEach((el, i) => {
       const thumb = el.querySelector('canvas');
-      new Renderer(thumb).render(null, { ...defaults, preset: el.dataset.preset }, i * .9 + .2);
+      new Renderer(thumb).render(null, { ...defaults, preset: el.dataset.preset }, i === 0 ? 6 : i * .9 + .2);
     });
     setDimensions(); updateControls(); paint(); raf = requestAnimationFrame(tick);
     return () => {
@@ -343,7 +480,7 @@ window.VideoWorkspace = (() => {
     };
   }
 
-  async function record({ file, p, width, height, duration, signal, onProgress }) {
+  async function record({ file, p, width, height, duration, signal, onAnalyze, onProgress }) {
     if (!window.MediaRecorder || !HTMLCanvasElement.prototype.captureStream) throw Error('请使用新版 Chrome 或 Edge 来导出视频。');
     if (document.hidden) throw Error('导出时请保持标签页可见。');
     const mimeType = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'].find(m => MediaRecorder.isTypeSupported(m));
@@ -371,14 +508,28 @@ window.VideoWorkspace = (() => {
           clip.onloadeddata = () => finish(); clip.onerror = () => finish(Error('无法读取原视频。'));
           clip.src = url; clip.load();
         });
+        if (p.key === 'person') {
+          await BodyFX.analyze(clip, renderer, p.detector, signal, onAnalyze);
+          if (clip.seeking) await new Promise((resolve, reject) => {
+            const timer = setTimeout(() => reject(Error('无法返回首帧')), 10000);
+            clip.onseeked = () => { clearTimeout(timer); resolve(); };
+          });
+        }
       }
       if (signal.aborted) throw Error('已取消导出');
+      if (clip?.captureStream) {
+        const probe = clip.captureStream();
+        if (probe.getVideoTracks().length && !probe.getAudioTracks().length) {
+          stream.getAudioTracks().forEach(track => { stream.removeTrack(track); track.stop(); });
+        }
+        probe.getTracks().forEach(track => track.stop());
+      }
       renderer.render(clip, p, 0);
       const chunks = [];
-      recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 10000000 });
+      recorder = new MediaRecorder(stream, { mimeType: stream.getAudioTracks().length ? mimeType : mimeType.replace(',opus', ''), videoBitsPerSecond: 10000000 });
       const result = new Promise((resolve, reject) => {
         recorder.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
-        recorder.onstop = () => resolve(new Blob(chunks, { type: mimeType }));
+        recorder.onstop = () => resolve(new Blob(chunks, { type: recorder.mimeType }));
         recorder.onerror = () => reject(Error('视频编码失败。'));
       });
       // Attach a rejection handler immediately while the frame loop is active.
@@ -397,7 +548,8 @@ window.VideoWorkspace = (() => {
           if (document.hidden) { finish(Error('标签页已隐藏，请保持前台重新导出。')); return; }
           if (recorder.state === 'inactive') { finish(Error('视频录制提前结束。')); return; }
           const t = clip ? clip.currentTime : Math.min(duration, (now - started) / 1000);
-          renderer.render(clip, p, t); onProgress(t);
+          try { renderer.render(clip, p, t); onProgress(t); }
+          catch (error) { finish(error); return; }
           if (clip ? clip.ended || t >= duration : t >= duration) finish();
           else frame = requestAnimationFrame(next);
         };

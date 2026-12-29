@@ -110,3 +110,13 @@ body.is-studio{background:#080808;color:#f6f5f2;min-height:100dvh}
  .fx-screen>span{font-size:30px}.fx-presets{grid-template-columns:repeat(4,minmax(0,1fr))}
 }
 @media(max-width:440px){.fx-presets{grid-template-columns:1fr 1fr}.fx-preset strong{font-size:18px}}
+
+.fx-choices {display:flex;justify-content:space-between;gap:3px;margin:0 0 12px}
+.fx-choices button {background:white;border:1px solid var(--line);font-size:20px;flex:1;padding:4px 0}
+.fx-choices button:hover {background:var(--pale)}
+.video-workspace [data-for] {margin-bottom:14px}
+.video-workspace .fx-color,.video-workspace #clear-sticker {margin:8px 0 14px}
+.video-workspace .fx-help {margin-bottom:12px}
+#sticker-name {overflow-wrap:anywhere}
+.video-workspace .fx-upload {min-width:0;grid-template-columns:minmax(0,1fr)}
+.video-workspace .fx-preset strong {font-size:17px}

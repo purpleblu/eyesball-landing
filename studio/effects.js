@@ -3,11 +3,16 @@ window.VideoEffects = (() => {
   const clamp = (n, min, max) => Math.max(min, Math.min(max, n));
   const defaults = {
     preset: 'sequence', key: 'color', background: '#ffffff', tolerance: 65,
+    nodes: 64, rings: 3, meshColor: '#ffffff', overlay: 'video',
+    tagText: '', tagShape: 'pill', tagColor: '#adff90', tagBg: '#071311',
+    tagSize: 14, tagDensity: 1.3, tagOpacity: .72, emoji: '', sticker: null,
     pixel: 52, tiles: 29, ringText: 'MAKE IT MOVE', ringColor: '#d90819',
     ringSize: 1, speed: 1, glitch: 0.8, backdrop: '#fafafa'
   };
   const presets = {
-    sequence: { title: 'Glitch Jump', name: '故障连切', description: '像素人物、环绕文字、表情拼贴与数据故障循环切换' },
+    sequence: { title: 'Glitch Jump', name: '故障连切', description: '点线追踪、人物标签、环绕文字、表情拼贴与数据故障循环切换' },
+    mesh: { title: 'Point Trace', name: '点线人像', description: '坐标、细线和圆环跟随人物运动' },
+    tags: { title: 'Body Tags', name: '人物标签', description: '在人物轮廓内排列半透明文字标签' },
     ring: { title: 'Pixel Orbit', name: '像素剪影 · 环绕文字', description: '把主体变成方块剪影，让红色立体文字从前后穿过' },
     emoji: { title: 'Emoji Mosaic', name: '表情图案 · 轮廓填充', description: '保留人物动作，将整个人填充为密集的弹跳表情' },
     terminal: { title: 'Data Corruption', name: '数据错位 · 终端故障', description: '彩色数据流、扫描网格及随机错位包围表情主体' }
@@ -84,6 +89,7 @@ window.VideoEffects = (() => {
       this.tile = surface(96, 96);
       this.demo = surface(720, 1280);
       this.drawTile();
+      this.defaultTile = this.tile;
     }
 
     drawTile() {
@@ -101,6 +107,24 @@ window.VideoEffects = (() => {
       c.fillStyle = '#4a133c';
       c.beginPath(); c.ellipse(48, 65, 23, 16, 0, 0, TAU); c.fill(); c.stroke();
       c.fillStyle = '#ff729d'; c.beginPath(); c.ellipse(48, 72, 11, 6, 0, 0, TAU); c.fill();
+    }
+
+    texture(p) {
+      if (p.sticker) return p.sticker;
+      if (!p.emoji.trim()) return this.defaultTile;
+      if (this.glyph !== p.emoji) {
+        this.glyph = p.emoji;
+        const glyph = typeof Intl.Segmenter === 'function'
+          ? new Intl.Segmenter().segment(p.emoji.trim())[Symbol.iterator]().next().value.segment
+          : Array.from(p.emoji.trim())[0];
+        this.emojiTile = surface(128, 128);
+        const ctx = this.emojiTile.getContext('2d');
+        ctx.font = '104px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(glyph, 64, 65, 124);
+      }
+      return this.emojiTile;
     }
 
     source(video, t) {
@@ -139,6 +163,12 @@ window.VideoEffects = (() => {
         let value = Math.sqrt((r - kr) ** 2 + (g - kg) ** 2 + (b - kb) ** 2) / Math.sqrt(3);
         if (p.key === 'dark') value = 255 - lum;
         if (p.key === 'light') value = lum;
+        if (this.pose) {
+          const { data, width, height } = this.pose;
+          const sx = Math.floor((i % w + .5) * width / w);
+          const sy = Math.floor((Math.floor(i / w) + .5) * height / h);
+          value = data ? data[sy * width + sx] * 255 : 0;
+        }
         const alpha = clamp((value - p.tolerance + 8) / 16, 0, 1) * input.data[k + 3];
         output.data[k + 3] = alpha;
         if (alpha > 128) {
@@ -148,6 +178,7 @@ window.VideoEffects = (() => {
           covered++;
         }
       }
+      this.alpha = output.data;
       mask.putImageData(output, 0, 0);
       if (!covered) return null;
       return { x: left / w * W, y: top / h * H, w: (right - left + 1) / w * W, h: (bottom - top + 1) / h * H, coverage: covered / (w * h) };
@@ -212,19 +243,23 @@ window.VideoEffects = (() => {
       f.drawImage(this.mask, 0, 0, W, H);
       if (textured) {
         f.globalCompositeOperation = 'source-in';
-        f.fillStyle = '#f0ae14'; f.fillRect(0, 0, W, H);
+        const tile = this.texture(p);
+        f.fillStyle = tile === this.defaultTile ? '#f0ae14' : '#18171c'; f.fillRect(0, 0, W, H);
         f.globalCompositeOperation = 'source-atop';
         const size = Math.min(W, H) / p.tiles;
         const phase = t * p.speed * 2;
+        const offsetX = bounds.x % size;
+        const offsetY = bounds.y % size;
         const firstRow = Math.floor(bounds.y / size) - 2;
         const lastRow = Math.ceil((bounds.y + bounds.h) / size) + 1;
         const firstCol = Math.floor(bounds.x / size) - 2;
         const lastCol = Math.ceil((bounds.x + bounds.w) / size) + 1;
         for (let row = firstRow; row <= lastRow; row++) {
           for (let col = firstCol; col <= lastCol; col++) {
-            const x = (col + (row % 2) * .5) * size;
-            const y = row * size + Math.sin(phase + col * .9) * size * .12;
-            f.drawImage(this.tile, x, y, size * 1.06, size * 1.06);
+            const x = offsetX + (col + ((row - firstRow) % 2) * .5) * size;
+            const y = offsetY + row * size + Math.sin(phase + col * .9) * size * .12;
+            const extent = tile === this.emojiTile ? 1.42 : 1.12;
+            f.drawImage(tile, x, y, size * extent, size * extent);
           }
         }
         f.globalCompositeOperation = 'source-over';
@@ -273,9 +308,35 @@ window.VideoEffects = (() => {
       c.textAlign = 'left'; c.textBaseline = 'alphabetic';
       if (original) { c.drawImage(source, 0, 0, W, H); return null; }
       const cycle = (t * p.speed % demoDuration + demoDuration) % demoDuration;
-      const preset = p.preset === 'sequence' ? (cycle < 2.65 ? 'ring' : cycle < 4.7 ? 'emoji' : cycle < 7.1 ? 'terminal' : 'emoji') : p.preset;
+      const cuts = [[2.05, 'mesh'], [3.25, 'tags'], [4.8, 'ring'], [5.65, 'emoji'], [7.1, 'terminal'], [demoDuration, 'emoji']];
+      const preset = p.preset === 'sequence' ? cuts.find(([end]) => cycle < end)[1] : p.preset;
+      this.pose = video && p.key === 'person' && p.detector ? BodyFX.detect(this, video, p.detector, t) : null;
       const textured = preset !== 'ring';
       const bounds = this.makeMask(source, p, textured ? Math.max(100, p.tiles * 5) : p.pixel);
+      if (preset === 'tags' || preset === 'mesh') {
+        c.save();
+        if (p.overlay === 'video') {
+          const squeeze = p.preset === 'sequence' && preset === 'mesh'
+            ? Math.max(0, 1 - Math.abs(cycle - 1.9) / .15) ** 2 : 0;
+          if (squeeze) {
+            c.fillStyle = '#111013';
+            c.fillRect(0, 0, W, H);
+          }
+          const inset = H * .3 * squeeze;
+          c.drawImage(source, 0, inset, W, H - 2 * inset);
+        }
+        else {
+          c.fillStyle = p.backdrop;
+          c.fillRect(0, 0, W, H);
+          if (p.overlay === 'silhouette') c.drawImage(this.mask, 0, 0, W, H);
+        }
+        if (bounds) {
+          const draw = preset === 'mesh' ? BodyFX.mesh : BodyFX.tags;
+          draw(c, this, bounds, p, t * p.speed, random(128));
+        }
+        c.restore();
+        return bounds;
+      }
       if (preset === 'terminal') this.terminal(c, W, H, p, t);
       else this.paper(c, W, H, p, preset === 'ring');
       if (!textured) this.orbit(c, W, H, bounds, p, t, false);

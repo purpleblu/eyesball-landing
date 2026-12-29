@@ -28,7 +28,7 @@ async function studio(){
  </article>
  <article>
  <a class="screen fx-screen" href="#/effects" aria-label="打开视频特效工作台"><canvas width="216" height="384"></canvas><span>GLITCH JUMP<br><small>VIDEO FX</small></span></a>
- <a href="#/effects"><em>03</em><div><h2>Video Effects</h2><p>视频特效　/　导入人物素材，秒变像素、表情与数据故障</p></div><b>↗</b></a>
+ <a href="#/effects"><em>03</em><div><h2>Video Effects</h2><p>视频特效　/　导入人物素材，叠加点线、标签与表情</p></div><b>↗</b></a>
  </article>
  </div>
  <footer><span>本地渲染 · PNG / WebM</span><span>Eyesball × 锁骨荡秋千</span></footer>
