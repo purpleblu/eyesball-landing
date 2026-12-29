@@ -88,6 +88,10 @@ async function route(){
  document.title+=' · Eyesball Studio';
  document.body.classList.toggle('is-studio',fn===studio);
  window.scrollTo(0,0);
+ if(page==='layers'||page==='library'||fn===studio){
+   await Avenue.ready;
+   if(current!==generation)return;
+ }
  const work=fn(app);
  const library=app.querySelector('.lib-open');
  if(library)library.onclick=()=>FXLibrary.open(fn===studio?'':page);

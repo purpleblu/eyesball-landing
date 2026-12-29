@@ -375,7 +375,7 @@ window.LayerLab = (() => {
   function draw(c,source,layers,time,duration,solo=false) {
     const {width:w,height:h}=c.canvas,scale=Math.min(w/900,h/540);
     const at=100*time/duration;
-    if(source===backdrop && layers.some(l=>l.vortex&&l.type==='doubleEye'&&l.start<=at&&at<l.end))source=Vortex.eye();
+
     if(!solo){
       rendered.set(c.canvas,{source,time,duration});
       c.drawImage(source,0,0,w,h);
@@ -494,16 +494,16 @@ window.LayerLab = (() => {
       const pct=100*Number(e.target.dataset.jump)/(vortexMode?156:5.95145);
       seek(pct);
       const i=p.layers.findLastIndex(l=>!l.hidden&&l.start<=pct&&pct<l.end);
-      if(i>=0){index=i;refresh()}
+      if(i>=0){index=i;refresh();if(current()?.type==='doubleEye')showOptions()}
     };
     let index=p.layers.findIndex(l=>l.type==='staff'&&l.start<=now()&&l.end>now()),past=[],future=[],drag;
     const current=()=>p.layers[index];
     const snap=()=>JSON.stringify([p.layers,index]);
     function push(s){if(past.at(-1)!==s)past.push(s);if(past.length>60)past.shift();future=[]}
-    function restore(s){[p.layers,index]=JSON.parse(s)}
+    function restore(s){[p.layers,index]=JSON.parse(s);for(const l of p.layers)if(l.irisURL)Pupils.texture(l.irisURL,paint)}
     const timeline=EditTimeline(canvas.closest('.workspace-shell'),p,names,{
       seek,pause,remember:()=>push(snap()),
-      select(i){index=i;refresh()},
+      select(i){index=i;refresh();if(current()?.type==='doubleEye'&&matchMedia('(min-width:901px)').matches)showOptions()},
       change(i,at){
         const l=p.layers[i];
         for(const k of ['start','end']){
@@ -536,10 +536,10 @@ window.LayerLab = (() => {
         (typeof l.text==='string'?'<input class="fx-text" data-k="text" maxlength="80" aria-label="标题文字">':'')+
         (specs[type]?range('n',...specs[type]):'')+
         (type==='sky'?select('mask','染色范围',{sky:'优先蓝天 · 保护建筑',full:'全部亮部 · 适合阴天'}):'')+
-        (type==='doubleEye'?'<p class="fx-help">适合稳定眼部特写。先将瞳距调到 0，拖动画面让圆心对准瞳孔，再拉开瞳距。</p>'+range('radius','瞳孔半径',5,175):'')+
+        (type==='doubleEye'?Pupils.controls(l)+select('eyeMotion','分裂动作',{split:'逐渐分开',pulse:'往复开合',hold:'保持双瞳'})+range('radius','虹膜半径',5,230):'')+
         (type==='orb'?select('flight','飞行',{still:'原位',away:'远离',zoom:'冲向镜头',fly:'斜向飞出'}):'')+
         (type==='helix'?range('weight','线宽',.2,5,.1):'')+
-        (!['mirror','glitch','invert','crop','twirl','smear'].includes(type)?color('color','主色'):'')+
+        (!['mirror','glitch','invert','crop','twirl','smear'].includes(type)&&!(type==='doubleEye'&&['natural','custom'].includes(l.eyeMode||'natural'))?color('color','主色'):'')+
         (['chip','ink','wipe','sign','disc'].includes(type)||Vortex.defaults[type]?.alt?color('alt','辅色'):'')+
         range('alpha','不透明度',0,100)+select('blend','混合',{ 'source-over':'正常',multiply:'正片叠底',screen:'滤色',difference:'差值',overlay:'叠加',lighter:'加亮'})+
         (type==='smear'?range('x','取样位置 %',0,99):movable?range('size','缩放 %',5,340)+range('x','水平 %',-50,150)+range('y','垂直 %',-50,150):'')+
@@ -548,15 +548,48 @@ window.LayerLab = (() => {
         '<div class="ll-actions">'+btn('start','此处入')+btn('end','此处出')+btn('jump','定位')+'</div>'+
         range('start','开始 %',0,99.9,.1)+range('end','结束 %',.1,100,.1)+range('fade','淡入出 %',0,50);
       edit.querySelectorAll('[data-k]').forEach(el=>el.value=l[el.dataset.k]);
+      if(type==='doubleEye'){
+        Pupils.previews(edit,l);
+        $('#iris-import').onchange=async e=>{
+          const file=e.target.files[0];if(!file)return;
+          try{
+            const url=await Pupils.importFile(file);
+            if(!root.isConnected||current()!==l)return;
+            push(snap());l.irisURL=url;l.eyeMode='custom';refresh();
+          }catch{Lab.toast('图片无法读取，请使用 PNG、JPG 或 WebP')}
+        };
+      }
       canvas.style.cursor=movable?'move':'default';
       paint();
     }
 
+    function showOptions(){
+      const panel=root.closest('.parameters');
+      if(!panel)return;
+      if(matchMedia('(min-width:901px)').matches)panel.scrollTop+=$('#ll-edit').getBoundingClientRect().top-panel.getBoundingClientRect().top-48;
+      else $('#ll-edit').scrollIntoView({block:'nearest'});
+    }
     function locate(){
       const l=current();
       if(l)seek((l.start+l.end)/2);
     }
-    root.onclick=e=>{
+    root.onclick=async e=>{
+      const style=e.target.closest('[data-eye]')?.dataset.eye;
+      if(style){
+        const layer=current();
+        if(style==='export'){
+          pause();
+          const frame=rendered.get(canvas);
+          if(!frame||now()<layer.start||now()>layer.end){Lab.toast('请先点「定位」进入双瞳片段');return}
+          try{Lab.download(await Lab.canvasBlob(Pupils.exportIris(layer,frame)),'eyesball-iris.png')}catch{Lab.toast('导出失败，请重试')}
+        }else if(style==='prompt'){
+          const prompt='请只修改这张单枚虹膜纹理。保留正方形画幅、居中的圆形黑瞳孔和完整的圆形外缘，虹膜填满画面，背景透明，无眼睑、睫毛或文字。保留放射状纤维和自然细节。希望的风格是：';
+          try{await navigator.clipboard.writeText(prompt);Lab.toast('已复制，请在末尾加上想要的风格')}catch{window.prompt('复制提示词',prompt)}
+        }else{
+          push(snap());layer.eyeMode=style;refresh();
+        }
+        return;
+      }
       const a=e.target.closest('button')?.dataset.action;
       if(!a)return;
       const l=current(),i=Number(a.match(/\d+/)?.[0]),ls=p.layers;
@@ -568,7 +601,7 @@ window.LayerLab = (() => {
         seek(now());
         const live=ls.map((l,i)=>!l.hidden&&l.start<=now()&&now()<l.end?i:-1).filter(i=>i>=0);
         const i=live.includes(index)?live[(live.indexOf(index)+live.length-1)%live.length]:live.at(-1);
-        if(i>=0){index=i;refresh()}else Lab.toast('此处仅有原片');
+        if(i>=0){index=i;refresh();if(current()?.type==='doubleEye')showOptions()}else Lab.toast('此处仅有原片');
         return;
       }
       if(a==='replay'){
@@ -589,7 +622,7 @@ window.LayerLab = (() => {
         Lab.toast(hide?'已关闭快速闪切':'已开启快速闪切');refresh();return;
       }
       if(a==='jump'){locate();return}
-      if(a.startsWith('pick')){index=i;locate();refresh();return}
+      if(a.startsWith('pick')){index=i;locate();refresh();if(current().type==='doubleEye')showOptions();return}
       if(a==='undo'||a==='redo'){
         const [src,dst]=a==='undo'?[past,future]:[future,past];
         if(!src.length)return;
@@ -601,7 +634,10 @@ window.LayerLab = (() => {
           catch{Lab.toast('还没有保存的组合');return}
         }else if(a==='copy'){ls.splice(index+1,0,{...l,x:l.x+3});index++}
         else if(a==='del'){ls.splice(index,1);index=Math.min(index,ls.length-1)}
-        else if(a==='add'){index=ls.push(make($('#ll-add').value))-1}
+        else if(a==='add'){
+          index=ls.push(make($('#ll-add').value))-1;
+          if(current().type==='doubleEye')seek(67);
+        }
         else if(a==='start')l.start=+Math.max(0,Math.min(l.end-.1,now())).toFixed(2);
         else if(a==='end')l.end=+Math.min(100,Math.max(l.start+.1,now())).toFixed(2);
         else if(a.startsWith('eye'))ls[i].hidden=!ls[i].hidden;
@@ -614,6 +650,7 @@ window.LayerLab = (() => {
         }else{p.layers=recipe(a);index=a==='mix'?p.layers.findIndex(l=>l.type==='chip'):p.layers.length-1;seek(a==='mix'?41:38)}
       }
       refresh();
+      if(a==='add'&&current()?.type==='doubleEye')showOptions();
     };
     let before;
     root.addEventListener('focusin',()=>before=snap());
@@ -672,7 +709,15 @@ window.LayerLab = (() => {
     canvas.onlostpointercapture=()=>drag=null;
     refresh();
     let last=-1;
-    return {dispose:timeline.dispose,reset(){push(snap());p.layers=recipe('mix');index=0;refresh()},
+    return {dispose:timeline.dispose,
+      eye(){
+        push(snap());find.value='';liveOnly.checked=false;
+        p.layers=[make('doubleEye')];index=0;seek(67);refresh();showOptions();
+      },
+      city(){
+        push(snap());p.layers=p.layers.filter(l=>l.type!=='doubleEye');index=p.layers.length-1;refresh();
+      },
+      reset(){push(snap());p.layers=recipe('mix');index=0;refresh()},
       update(at){
         timeline.update(at);
         if(Math.abs(last-at)<.001)return;
@@ -694,7 +739,12 @@ window.LayerLab = (() => {
       empty.hidden=visible>0||!p.layers.length;
     }
   }
-  let backdrop;
-  function demo(t){return backdrop=Coast.draw(t)}
+
+  function demo(t,p){
+    if(p?.still)return p.still;
+    const at=p?100*t/p.duration:0;
+    if(p?.layers.some(l=>l.type==='doubleEye'&&l.start<=at&&(at<l.end||l.end===100)))return Vortex.eye();
+    return Avenue.draw(t);
+  }
   return {draw,mount,recipe,demo,make,names};
 })();

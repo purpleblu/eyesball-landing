@@ -66,7 +66,7 @@ window.VideoWorkspace = (() => {
     const panel = section('01', '素材 / Source', `
       <label class="fx-upload" id="fx-upload"><input type="file" id="fx-file" accept="video/*"><strong>＋ 导入视频</strong><span>点击或拖入本地视频</span></label>
       <div class="fx-source-info"><span id="fx-filename">Eyesball · 动作示例</span>${button('使用示例', 'fx-demo')}</div>
-      ${layered ? '<div id="layer-lab"></div><div hidden>' : ''}
+      ${layered ? '<div class="ll-actions eye-sources"><button type="button" id="eye-sample">双瞳示例</button><button type="button" id="source-png">导出原图</button></div><div id="layer-lab"></div><div hidden>' : ''}
       ${button('开启 AI 人像', 'fx-person')}
       ${layered ? '</div>' : ''}
       <p class="fx-help">户外素材建议开启 AI 人像。首次使用需要联网加载模型，视频在本机处理。</p>`) +
@@ -149,7 +149,7 @@ window.VideoWorkspace = (() => {
 
     function setDimensions() {
       if(layered){
-        if(!url){$('#fx-filename').textContent='Eyesball · 日落海湾';width=1280;height=720;duration=5.95145}
+        if(!url&&!p.still){$('#fx-filename').textContent='Eyesball · 暮色大道';width=1672;height=940;duration=5.95145}
         p.duration=duration;
       }
       const [w, h] = dimension(width, height, 960);
@@ -299,7 +299,7 @@ window.VideoWorkspace = (() => {
       video.removeAttribute('src'); video.load();
       if (url) URL.revokeObjectURL(url);
       renderer.lastPose = null;
-      url = null; currentFile = null; loading = false; ready = true;
+      p.still=null;url = null; currentFile = null; loading = false; ready = true;
       time = 0; duration = demoDuration; width = 720; height = 1280;
       p.background = '#ffffff'; p.key = 'color'; original = false; picking = false;
       $('#fx-filename').textContent = 'Eyesball · 动作示例';
@@ -315,14 +315,25 @@ window.VideoWorkspace = (() => {
       setPlaying(false);
       video.removeAttribute('src'); video.load();
       if (url) URL.revokeObjectURL(url);
+      p.still=null;
       currentFile = file; url = URL.createObjectURL(file);
       loading = true; ready = false; picking = false; original = false;
       $('#fx-pick').setAttribute('aria-pressed', 'false');
       canvas.classList.remove('picking');
       $('#reset-camera').setAttribute('aria-pressed', 'false');
-      $('#fx-filename').textContent = '读取视频…';
+      $('#fx-filename').textContent = '正在读取素材…';
       setDimensions(); sync();
       try {
+        if(layered&&/^image\/(png|jpeg|webp)$/.test(file.type)){
+          const im=new Image();im.src=url;await im.decode();
+          if(disposed||version!==loadVersion)return;
+          URL.revokeObjectURL(url);url=null;currentFile=null;p.still=im;
+          width=im.naturalWidth;height=im.naturalHeight;duration=5.95145;
+          const eye=p.layers.find(l=>l.type==='doubleEye');time=eye?duration*(eye.start+(eye.end-eye.start)*.67)/100:0;
+          loading=false;ready=true;
+          $('#fx-filename').textContent=file.name;
+          setDimensions();updateControls();paint();return;
+        }
         await new Promise((resolve, reject) => {
           const done = () => { clearTimeout(timer); video.removeEventListener('loadeddata', success); video.removeEventListener('error', fail); video.removeEventListener('abort', fail); };
           const success = () => { done(); resolve(); };
@@ -370,7 +381,11 @@ window.VideoWorkspace = (() => {
     drop.ondragover = e => { e.preventDefault(); drop.classList.add('dragging'); };
     drop.ondragleave = () => drop.classList.remove('dragging');
     drop.ondrop = e => { e.preventDefault(); drop.classList.remove('dragging'); load(e.dataTransfer.files[0]); };
-    $('#fx-demo').onclick = useDemo;
+    $('#fx-demo').onclick = ()=>{
+      const eye=layered&&p.layers.length===1&&p.layers[0].type==='doubleEye';
+      useDemo();
+      if(eye)editor.city();
+    };
     form.querySelectorAll('.fx-preset').forEach(el => el.onclick = () => {
       p.preset = el.dataset.preset; original = false;
       $('#reset-camera').setAttribute('aria-pressed', 'false');
@@ -498,6 +513,27 @@ window.VideoWorkspace = (() => {
       new Renderer(thumb).render(null, { ...defaults, preset: el.dataset.preset }, i === 0 ? 6 : i * .9 + .2);
     });
     if(layered){
+      $('#fx-file').accept='video/*,image/png,image/jpeg,image/webp';
+      $('#fx-upload strong').textContent='＋ 导入视频或图片';
+      $('#fx-upload span').textContent='支持拖入视频、PNG、JPG、WebP';
+      $('#fx-demo').textContent='城市示例';
+      $('#eye-sample').onclick=()=>{
+        if(url||p.still){
+          if(!confirm('切换到内置眼部特写？当前素材需重新导入，图层组合可撤销。'))return;
+          useDemo();
+        }
+        original=false;$('#reset-camera').setAttribute('aria-pressed','false');
+        editor.eye();
+      };
+      $('#source-png').onclick=async()=>{
+        if(loading||!ready)return;
+        setPlaying(false);
+        const src=url?video:LayerLab.demo(time,p);
+        const out=document.createElement('canvas');
+        out.width=src.videoWidth||src.naturalWidth||src.width;out.height=src.videoHeight||src.naturalHeight||src.height;
+        try{out.getContext('2d').drawImage(src,0,0);download(await canvasBlob(out),'eyesball-source.png')}
+        catch{toast('请等待画面加载后再试')}
+      };
       time=.57;setDimensions();timeline.step=.001;
       editor=LayerLab.mount($('#layer-lab'),canvas,p,paint,()=>+(100*time/duration).toFixed(1),pct=>{
         timeline.value=pct*duration/100;timeline.oninput();

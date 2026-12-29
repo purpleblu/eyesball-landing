@@ -303,7 +303,7 @@ window.VideoEffects = (() => {
 
     render(video, p, t, original = false) {
       const { canvas } = this, W = canvas.width, H = canvas.height, c = canvas.getContext('2d');
-      const source = p.layers && !video ? LayerLab.demo(t) : this.source(video, t);
+      const source = p.layers && !video ? LayerLab.demo(t,p) : this.source(video, t);
       c.clearRect(0, 0, W, H);
       c.textAlign = 'left'; c.textBaseline = 'alphabetic';
       if (original) { c.drawImage(source, 0, 0, W, H); return null; }

@@ -10,7 +10,7 @@ window.FXLibrary=(()=>{
   };
   const hints={
     arcType:'文字沿圆弧弯曲排列',smear:'取一列画面横向拖长',
-    doubleEye:'眼部特写 · 双眼瞳孔分裂',glyph:'明暗生成字符画 ASCII',edge:'提取视频边缘轮廓',ink:'黑白双色阈值剪影',sky:'天空换色 · 蓝天渐变',crop:'截取局部画面放大',diptych:'左右分屏 · 正负片',
+    doubleEye:'四种双瞳风格 · 可导入虹膜',glyph:'明暗生成字符画 ASCII',edge:'提取视频边缘轮廓',ink:'黑白双色阈值剪影',sky:'天空换色 · 蓝天渐变',crop:'截取局部画面放大',diptych:'左右分屏 · 正负片',
     glitch:'水平切片错位 glitch',invert:'黑白负片反色',wipe:'波浪遮罩揭开画面',spin:'旋转下方所有图层',mirror:'镜像分屏 · 万花筒',twirl:'局部扭曲漩涡',shards:'飞散的尖角和数字',windows:'重叠窗口 · 复古界面',
     title:'自定义标题字幕',scatter:'文字散开 · 字母解散',tunnel:'旋转代码 · 文字隧道',verify:'验证框与文字动画',sign:'自定义数字路标',chip:'双色样本与色号',
     orb:'带纹理的球体飞行',lens:'玻璃折射 · 放大镜',iris:'扩张光圈 · 聚光灯',glow:'模糊发光圆点',ring:'渐隐旋转圆环',beads:'圆点拖尾 · 残影',burst:'速度线 · 爆炸冲击',stream:'水平扫光 · 光带',
@@ -22,7 +22,7 @@ window.FXLibrary=(()=>{
   const type={assemble:'空间重组',explode:'字符散开',random:'自由漂浮',crazy:'疯狂运动'};
   const pages={layers:'图层合成',effects:'视频特效',typography:'三维文字',motion:'动态图形'};
   const aliases={
-    doubleEye:'眼睛 眼球 瞳孔复制',helix:'盘旋 漩涡 旋涡',ring:'光环 光圈 圆圈',orb:'圆球 红球 行星',glyph:'乱码 数字',ribbon:'点线 波浪',sky:'天空变色 天空替换',glitch:'抖动 干扰 glitch',tunnel:'乱码 环绕 旋涡 漩涡',tags:'标签 数字 贴纸',emoji:'表情包 贴纸 图案',scatter:'爆炸 分解',diptych:'反色 黑白 双画面',mirror:'镜面 克隆 多屏'
+    doubleEye:'眼睛 眼球 瞳孔复制 双目 AI 异色 机械',helix:'盘旋 漩涡 旋涡',ring:'光环 光圈 圆圈',orb:'圆球 红球 行星',glyph:'乱码 数字',ribbon:'点线 波浪',sky:'天空变色 天空替换',glitch:'抖动 干扰 glitch',tunnel:'乱码 环绕 旋涡 漩涡',tags:'标签 数字 贴纸',emoji:'表情包 贴纸 图案',scatter:'爆炸 分解',diptych:'反色 黑白 双画面',mirror:'镜面 克隆 多屏'
   };
   const entries=[];
   const add=(page,key,name,group,tip,kind='tool')=>entries.push({page,key,name,group,tip,kind,id:kind+'-'+key});
@@ -76,7 +76,8 @@ window.FXLibrary=(()=>{
       LayerLab.draw(ctx,src,layers,t,6.5);
     }
   }
-  function open(page,only=false){
+  async function open(page,only=false){
+    await Avenue.ready;
     const d=document.createElement('dialog');d.className='fxlib';d.setAttribute('aria-label','特效库');
     d.innerHTML='<header><strong>特效库</strong><input type="search" placeholder="搜索效果，如 圆环、分屏、眼睛" aria-label="搜索特效" autofocus><button aria-label="关闭">×</button></header><div class="lib-tabs"></div><div class="lib-meta"><span role="status"></span><label><input type="checkbox"> 只看可叠加图层</label></div><div class="lib-grid"></div>';
     document.body.append(d);

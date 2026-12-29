@@ -8,7 +8,7 @@ window.Vortex = (() => {
     iris:['虹膜光场',white,'光圈半径',235,60,520,{alt:'#211c20'}],
     orb:['条纹星球',red,'条纹数',14,0,48,{alt:'#390619',flight:'still'}],
     shards:['碎片穿梭',red,'碎片数',108,10,240,{alt:white}],
-    doubleEye:['双瞳分裂','#439eff','瞳距',90,0,240,{radius:56}],
+    doubleEye:['双瞳分裂','#56cbff','瞳距',83,0,240,{radius:102,eyeMode:'natural',eyeMotion:'split',y:48.3}],
     verify:['验证卡片',ink,'方框大小',38,12,80,{text:"I'm not a robot",alt:white}],
     scatter:['文字解体',ink,'散开幅度',95,0,240,{text:"I'm not a robot"}],
     stain:['液滴色斑','#93071c','液滴数',22,1,80],
@@ -161,14 +161,7 @@ window.Vortex = (() => {
           c.restore();
         }break;
       }
-      case 'doubleEye':{
-        const d=n*smooth(p*1.35)/2,r=l.radius;
-        for(const x of [-d,d]){
-          sample(x,0,r,1);
-          c.fillStyle=shade(x,0,r,'#020719ee','#070822bb',color+'55','#00000000');circle(x,0,r);
-          c.save();c.translate(x,-r*.15);c.rotate(.22);c.fillStyle=color+'99';c.fillRect(-r*.25,-r*.19,r*.5,r*.39);c.restore();
-        }break;
-      }
+      case 'doubleEye':Pupils.draw(c,l,source,p,t);break;
       case 'verify':{
         c.rotate(.16*smooth((p-.71)*4));c.fillStyle=alt;c.fillRect(-235,-66,470,132);
         c.strokeStyle=color+'55';c.strokeRect(-235,-66,470,132);
@@ -277,41 +270,6 @@ window.Vortex = (() => {
       }
     }
   }
-  // A procedural close-up makes the alignment controls usable without importing footage.
-  let eyeCanvas;
-  function eye(){
-    if(eyeCanvas)return eyeCanvas;
-    eyeCanvas=document.createElement('canvas');
-    eyeCanvas.width=1280;eyeCanvas.height=720;
-    const c=eyeCanvas.getContext('2d');c.translate(640,360);c.scale(4/3,4/3);
-    c.fillStyle=shade(0,-52,600,['#52648b','#2b3453','#070b18']);c.fillRect(-480,-270,960,540);
-    function shade(x,y,r,colors){
-      const g=c.createRadialGradient(x,y,0,x,y,r);
-      colors.forEach((col,i)=>g.addColorStop(i/(colors.length-1),col));return g;
-    }
-    function outline(){
-      c.beginPath();c.moveTo(-240,33);
-      c.bezierCurveTo(-70,-125,89,-118,226,37);
-      c.bezierCurveTo(104,75,-70,97,-240,33);c.closePath();
-    }
-    c.shadowColor='#030513';c.shadowBlur=50;
-    outline();c.fillStyle=shade(0,38,217,['#aedaff','#6c9fc9','#212647']);c.fill();
-    c.save();c.clip();c.shadowBlur=0;
-    c.fillStyle=shade(0,0,88,['#080c21','#020613','#244871','#050b1c']);
-    c.beginPath();c.arc(0,0,88,0,T);c.fill();
-    for(let i=0;i<480;i++){
-      const b=i*T/480,r=46+rand(i)*26;
-      c.strokeStyle=i%2?'#87bcfc38':'#00051970';c.beginPath();c.moveTo(r*cos(b),r*sin(b));c.lineTo(85*cos(b),85*sin(b));c.stroke();
-    }
-    c.restore();c.strokeStyle='#0e1129';c.lineWidth=8;outline();c.stroke();
-    c.lineWidth=15;c.beginPath();c.moveTo(-240,33);c.bezierCurveTo(-70,-125,89,-118,226,37);c.stroke();
-    c.shadowBlur=6;c.lineWidth=3;
-    for(let i=0;i<125;i++){
-      const x=-222+rand(i)*435,y=-91+x*x*.0024;
-      c.beginPath();c.moveTo(x,y);c.quadraticCurveTo(x*.99,y-10,x*1.1,y-13-rand(i+11)*18);c.stroke();
-    }
-    c.shadowBlur=24;c.lineWidth=27;c.beginPath();c.moveTo(-274,-106);c.quadraticCurveTo(-50,-278,265,-149);c.stroke();
-    return eyeCanvas;
-  }
+  function eye(){return Avenue.eye}
   return {names,defaults,specs,draw,recipe,chapters,eye};
 })();
