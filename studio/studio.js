@@ -10,7 +10,6 @@ window.studioNav=()=>`<header class="lab-nav">
 async function studio(){
  app.innerHTML=studioNav()+`<main class="lab-home">
  <section class="mast-art">
- <img class="artist-credit" src="../assets/eyesball-x-artist-name-white.png" alt="Eyesball × 锁骨荡秋千">
  <h1>STUDIO<span>.</span></h1>
  <div class="eye-print" aria-hidden="true"></div>
  <p>从<span>文字</span>、<span>图形</span>或<span>视频</span>开始，<br>做一段会动的画面。</p>
@@ -36,7 +35,7 @@ async function studio(){
  <a href="#/layers"><em>04</em><div><h2>Layer Lab</h2><p>图层合成　/　叠加图形、文字与视频转场</p></div><b>↗</b></a>
  </article>
  </div>
- <footer><span>本地渲染 · PNG / WebM</span><span>Eyesball × 锁骨荡秋千</span></footer>
+ <footer><span>本地渲染 · PNG / WebM</span><img class="artist-credit" src="../assets/eyesball-x-artist-name-white.png" alt="Eyesball × 锁骨荡秋千"></footer>
  </main>`;
  const draw=makeEye(),eye=app.querySelector('.eye-print');
  eye.append(draw(1,0,0));
