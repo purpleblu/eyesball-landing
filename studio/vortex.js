@@ -8,7 +8,6 @@ window.Vortex = (() => {
     iris:['虹膜光场',white,'光圈半径',235,60,520,{alt:'#211c20'}],
     orb:['条纹星球',red,'条纹数',14,0,48,{alt:'#390619',flight:'still'}],
     shards:['碎片穿梭',red,'碎片数',108,10,240,{alt:white}],
-    doubleEye:['双瞳分裂','#56cbff','瞳距',83,0,240,{radius:102,eyeMode:'natural',eyeMotion:'split',y:48.3}],
     verify:['验证卡片',ink,'方框大小',38,12,80,{text:"I'm not a robot",alt:white}],
     scatter:['文字解体',ink,'散开幅度',95,0,240,{text:"I'm not a robot"}],
     stain:['液滴色斑','#93071c','液滴数',22,1,80],
@@ -26,7 +25,7 @@ window.Vortex = (() => {
   for(const [id,[label,color,name,n,min,max,more]] of Object.entries(items)){
     names[id]=label;defaults[id]={color,n,...more};specs[id]=[name,min,max];
   }
-  const chapters=[['光场',12],['碎片',27],['双瞳',38],['解体',54],['双窗',75],['代码',96],['星球',110],['螺旋',131],['冲出',143]];
+  const chapters=[['光场',12],['碎片',27],['拉伸',38],['解体',54],['双窗',75],['代码',96],['星球',110],['螺旋',131],['冲出',143]];
   function recipe(make){
     const ls=[];
     const add=(type,a,b,x=50,y=50,size=100,o={})=>{
@@ -41,7 +40,7 @@ window.Vortex = (() => {
     add('orb',24,30,50,50,24,{color:'#771527'});
     add('paper',30,32,50,50,100,{color:ink});
     add('shards',30,31,50,50,100,{color:teal,alt:ink,hidden:true,flash:true});
-    add('doubleEye',32,41,50,50,100);
+    add('smear',32,41,50,50,100);
     bg(41,60,white);
     add('scan',41,50,90,12,55,{n:9});
     add('verify',41,50,50,71,100);
@@ -161,7 +160,6 @@ window.Vortex = (() => {
           c.restore();
         }break;
       }
-      case 'doubleEye':Pupils.draw(c,l,source,p,t);break;
       case 'verify':{
         c.rotate(.16*smooth((p-.71)*4));c.fillStyle=alt;c.fillRect(-235,-66,470,132);
         c.strokeStyle=color+'55';c.strokeRect(-235,-66,470,132);
@@ -270,6 +268,5 @@ window.Vortex = (() => {
       }
     }
   }
-  function eye(){return Avenue.eye}
-  return {names,defaults,specs,draw,recipe,chapters,eye};
+  return {names,defaults,specs,draw,recipe,chapters};
 })();

@@ -66,7 +66,7 @@ window.VideoWorkspace = (() => {
     const panel = section('01', '素材 / Source', `
       <label class="fx-upload" id="fx-upload"><input type="file" id="fx-file" accept="video/*"><strong>＋ 导入视频</strong><span>点击或拖入本地视频</span></label>
       <div class="fx-source-info"><span id="fx-filename">Eyesball · 动作示例</span>${button('使用示例', 'fx-demo')}</div>
-      ${layered ? '<div class="ll-actions eye-sources"><button type="button" id="eye-sample">双瞳示例</button><button type="button" id="source-png">导出原图</button></div><div id="layer-lab"></div><div hidden>' : ''}
+      ${layered ? '<div class="ll-actions layer-sources"><button type="button" id="source-png">导出原图</button></div><div id="layer-lab"></div><div hidden>' : ''}
       ${button('开启 AI 人像', 'fx-person')}
       ${layered ? '</div>' : ''}
       <p class="fx-help">户外素材建议开启 AI 人像。首次使用需要联网加载模型，视频在本机处理。</p>`) +
@@ -329,7 +329,7 @@ window.VideoWorkspace = (() => {
           if(disposed||version!==loadVersion)return;
           URL.revokeObjectURL(url);url=null;currentFile=null;p.still=im;
           width=im.naturalWidth;height=im.naturalHeight;duration=5.95145;
-          const eye=p.layers.find(l=>l.type==='doubleEye');time=eye?duration*(eye.start+(eye.end-eye.start)*.67)/100:0;
+          time=0;
           loading=false;ready=true;
           $('#fx-filename').textContent=file.name;
           setDimensions();updateControls();paint();return;
@@ -381,11 +381,7 @@ window.VideoWorkspace = (() => {
     drop.ondragover = e => { e.preventDefault(); drop.classList.add('dragging'); };
     drop.ondragleave = () => drop.classList.remove('dragging');
     drop.ondrop = e => { e.preventDefault(); drop.classList.remove('dragging'); load(e.dataTransfer.files[0]); };
-    $('#fx-demo').onclick = ()=>{
-      const eye=layered&&p.layers.length===1&&p.layers[0].type==='doubleEye';
-      useDemo();
-      if(eye)editor.city();
-    };
+    $('#fx-demo').onclick = ()=>useDemo();
     form.querySelectorAll('.fx-preset').forEach(el => el.onclick = () => {
       p.preset = el.dataset.preset; original = false;
       $('#reset-camera').setAttribute('aria-pressed', 'false');
@@ -517,14 +513,6 @@ window.VideoWorkspace = (() => {
       $('#fx-upload strong').textContent='＋ 导入视频或图片';
       $('#fx-upload span').textContent='支持拖入视频、PNG、JPG、WebP';
       $('#fx-demo').textContent='城市示例';
-      $('#eye-sample').onclick=()=>{
-        if(url||p.still){
-          if(!confirm('切换到内置眼部特写？当前素材需重新导入，图层组合可撤销。'))return;
-          useDemo();
-        }
-        original=false;$('#reset-camera').setAttribute('aria-pressed','false');
-        editor.eye();
-      };
       $('#source-png').onclick=async()=>{
         if(loading||!ready)return;
         setPlaying(false);
@@ -553,7 +541,7 @@ window.VideoWorkspace = (() => {
     const mimeType = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'].find(m => MediaRecorder.isTypeSupported(m));
     if (!mimeType) throw Error('浏览器不支持 WebM 录制。');
     const canvas = document.createElement('canvas'); canvas.width = width; canvas.height = height;
-    const renderer = new Renderer(canvas);
+    const renderer = p.crowd ? Crowd.renderer(canvas) : new Renderer(canvas);
     const clip = file ? document.createElement('video') : null;
     const stream = canvas.captureStream(30);
     let audioContext, audioStream, source, recorder, url, frame, abort, hidden;
@@ -639,5 +627,5 @@ window.VideoWorkspace = (() => {
     }
   }
 
-  return { open };
+  return { open, record };
 })();

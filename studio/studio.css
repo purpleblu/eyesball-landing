@@ -255,14 +255,24 @@ body.is-studio{background:#080808;color:#f6f5f2;min-height:100dvh}
 .layer-editor .et-head b{font-weight:500;color:#6e6069}
 .layer-editor .et-head:after{content:"";position:absolute;left:calc(var(--left) + (100% - var(--left)) * var(--at,0));bottom:0;border:5px solid transparent;border-top:6px solid #e7086c;border-bottom:none;transform:translateX(-50%);pointer-events:none}
 
-.eye-sources button{border:1px solid #dedade;border-radius:6px;padding:8px 6px;background:#fff;cursor:pointer;color:#19171a;font-size:12px}
-.eye-sources button:first-child{background:#201e24;color:#fff}
-.eye-sources button:hover{background:#ff6da9;color:#1a1115}
-.pupil-styles{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:7px 0}
-#layer-lab .pupil-styles button{padding:2px 2px 4px;overflow:hidden;background:white;color:#1a171a}
-.pupil-styles canvas{display:block;width:100%;margin-bottom:3px;border-radius:4px}
-#layer-lab [data-eye][aria-pressed=true]{box-shadow:0 0 0 2px #fe529b;background:#ffe3f0}
-.pupil-ai{background:#f1eef1;border-radius:7px;padding:10px;margin-bottom:8px}
-.pupil-ai summary{cursor:pointer;font-weight:600}
-#ll-edit .pupil-ai .fx-upload{justify-content:center;cursor:pointer;background:white;padding:8px}
-.pupil-ai p{font-size:11px;color:#5a525a}
+.layer-sources button{border:1px solid #dedade;border-radius:6px;padding:8px 6px;background:#fff;cursor:pointer;color:#19171a;font-size:12px}
+.layer-sources button:first-child{background:#201e24;color:#fff}
+.layer-sources button:hover{background:#ff6da9;color:#1a1115}
+
+.cf-actions,.cf-modes{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:10px}
+.cf-modes{grid-template-columns:repeat(3,minmax(0,1fr));margin-top:0}
+.cf-modes button{background:white;border:1px solid #dedde0;color:#1a1519;border-radius:6px;padding:3px 3px 6px;font:12px Arial,sans-serif;cursor:pointer}
+.cf-modes button:hover{border-color:#fa72a9}
+.cf-modes button[aria-pressed=true]{box-shadow:0 0 0 1px #ff549e;border-color:#ff549e;background:#ffe5f0}
+.cf-modes canvas{display:block;width:100%;border-radius:4px;margin-bottom:5px}
+.cf-check{display:flex;align-items:center;gap:6px;font-size:12px;margin:10px 0}
+.crowd-workspace [hidden]{display:none!important}
+.crowd-workspace progress{width:100%;accent-color:#f55899;margin:0 0 10px}
+.crowd-workspace .timeline-track{padding:0;border:0;gap:2px;background:none}
+.crowd-workspace .timeline-track button{white-space:nowrap;min-width:0;padding:0 2px;font-size:10px;overflow:hidden;border:none;height:100%;background:#e4e3e5;color:#33282f;cursor:pointer;border-radius:3px}
+.crowd-workspace .timeline-track button:nth-child(odd){background:#f4dfe9}
+.crowd-workspace .timeline-track button:hover,.crowd-workspace .timeline-track button.cf-active{background:#f95d9e;color:#18111a}
+.crowd-workspace .stage canvas.marking{touch-action:none;cursor:crosshair}
+.crowd-workspace .timeline-track{overflow:hidden}
+.crowd-workspace .preview-tools>span{font-size:11px}
+@media(min-width:901px){.tools-pair .cf-home{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:2vw}}

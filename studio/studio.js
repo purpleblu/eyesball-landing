@@ -34,6 +34,10 @@ async function studio(){
  <a class="screen layer-screen" href="#/layers" aria-label="打开图层合成"><canvas width="780" height="390"></canvas></a>
  <a href="#/layers"><em>04</em><div><h2>Layer Lab</h2><p>图层合成　/　叠加图形、文字与视频转场</p></div><b>↗</b></a>
  </article>
+ <article class="cf-home">
+ <a class="screen layer-screen" href="#/crowd" aria-label="打开群像追踪"><canvas width="780" height="390"></canvas></a>
+ <a href="#/crowd"><em>05</em><div><h2>Crowd Lab</h2><p>群像追踪　/　识别人群或同款物品，生成点云、墨迹与连线</p></div><b>↗</b></a>
+ </article>
  </div>
  <footer><span>本地渲染 · PNG / WebM</span><img class="artist-credit" src="../assets/eyesball-x-artist-name-white.png" alt="Eyesball × 锁骨荡秋千"></footer>
  </main>`;
@@ -41,6 +45,7 @@ async function studio(){
  eye.append(draw(1,0,0));
  const host=app.querySelector('#sample3d'),motion=app.querySelector('.motion-screen canvas');
  const art=app.querySelector('.layer-screen canvas').getContext('2d'),layers=LayerLab.recipe('print');
+ Crowd.preview(app.querySelector(".cf-home canvas"),"boxes",2);
  const effects=new VideoEffects.Renderer(app.querySelector('.fx-screen canvas'));
  const p={...Lab.defaults,text:'eyesball',font:'code',size:2.65,depth:.55,bevel:.055,color:'#ff529a',animation:'assemble',rotateX:-14,rotateY:-18,rotateZ:-10,background:'#101010',material:'plastic',transparent:true};
  let press;
@@ -83,8 +88,8 @@ async function route(){
  const current=++generation;
  cleanup?.();cleanup=null;document.querySelectorAll('dialog').forEach(d=>d.remove());
  const [page,query]=location.hash.slice(2).split('?');
- const fn=page==='typography'?Lab.workspace:page==='motion'?Motion.open:page==='layers'?app=>VideoWorkspace.open(app,true):page==='effects'?VideoWorkspace.open:studio;
- document.title=({typography:'三维动态文字',motion:'动态图形',layers:'图层合成',effects:'视频特效'})[page]||'视觉创作平台';
+ const fn=page==='crowd'?Crowd.open:page==='typography'?Lab.workspace:page==='motion'?Motion.open:page==='layers'?app=>VideoWorkspace.open(app,true):page==='effects'?VideoWorkspace.open:studio;
+ document.title=({crowd:'群像追踪',typography:'三维动态文字',motion:'动态图形',layers:'图层合成',effects:'视频特效'})[page]||'视觉创作平台';
  document.title+=' · Eyesball Studio';
  document.body.classList.toggle('is-studio',fn===studio);
  window.scrollTo(0,0);

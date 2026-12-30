@@ -12,7 +12,6 @@ window.Avenue=(()=>{
     const im=new Image();im.src=path;
     return im.decode().then(()=>im).catch(()=>null);
   }
-  const eye=document.createElement('canvas');eye.width=1672;eye.height=941;
   function setup(){
     gl=frame.getContext('webgl2',{alpha:false,antialias:false,preserveDrawingBuffer:true});
     if(!gl)return;
@@ -50,11 +49,10 @@ window.Avenue=(()=>{
     gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,scene);
     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
   }
-  const ready=Promise.all([image('avenue.webp'),image('iris.webp')]).then(([street,iris])=>{
+  const ready=image('avenue.webp').then(street=>{
     scene=street;
-    if(iris)eye.getContext('2d').drawImage(iris,0,0);
     if(street)try{setup()}catch{gl=null}
-    return {street:!!street,iris:!!iris};
+    return {street:!!street};
   });
   function glow(x,y,r,col){
     const g=c.createRadialGradient(x,y,0,x,y,r);
@@ -108,5 +106,5 @@ window.Avenue=(()=>{
     c.restore();
     return canvas;
   }
-  return {draw,ready,eye};
+  return {draw,ready};
 })();

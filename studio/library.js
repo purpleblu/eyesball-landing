@@ -1,6 +1,6 @@
 window.FXLibrary=(()=>{
   const groups={
-    '人像与眼睛':'doubleEye glyph',
+    '人像特效':'glyph',
     '改造原片':'edge ink sky crop diptych',
     '转场与故障':'glitch smear invert wipe spin mirror twirl shards windows',
     '文字与标签':'title arcType scatter tunnel verify sign chip',
@@ -10,7 +10,7 @@ window.FXLibrary=(()=>{
   };
   const hints={
     arcType:'文字沿圆弧弯曲排列',smear:'取一列画面横向拖长',
-    doubleEye:'四种双瞳风格 · 可导入虹膜',glyph:'明暗生成字符画 ASCII',edge:'提取视频边缘轮廓',ink:'黑白双色阈值剪影',sky:'天空换色 · 蓝天渐变',crop:'截取局部画面放大',diptych:'左右分屏 · 正负片',
+    glyph:'明暗生成字符画 ASCII',edge:'提取视频边缘轮廓',ink:'黑白双色阈值剪影',sky:'天空换色 · 蓝天渐变',crop:'截取局部画面放大',diptych:'左右分屏 · 正负片',
     glitch:'水平切片错位 glitch',invert:'黑白负片反色',wipe:'波浪遮罩揭开画面',spin:'旋转下方所有图层',mirror:'镜像分屏 · 万花筒',twirl:'局部扭曲漩涡',shards:'飞散的尖角和数字',windows:'重叠窗口 · 复古界面',
     title:'自定义标题字幕',scatter:'文字散开 · 字母解散',tunnel:'旋转代码 · 文字隧道',verify:'验证框与文字动画',sign:'自定义数字路标',chip:'双色样本与色号',
     orb:'带纹理的球体飞行',lens:'玻璃折射 · 放大镜',iris:'扩张光圈 · 聚光灯',glow:'模糊发光圆点',ring:'渐隐旋转圆环',beads:'圆点拖尾 · 残影',burst:'速度线 · 爆炸冲击',stream:'水平扫光 · 光带',
@@ -20,17 +20,18 @@ window.FXLibrary=(()=>{
   const sets={mix:'街景转场',vortex:'星球穿梭',print:'白底线稿',dark:'黑白回声',city:'街景音轨'};
   const motion={Sunburst:'放射',Orbit:'轨道','Flow Lines':'流线','Grid Pulse':'脉冲网格',Concentric:'同心波纹',Ribbons:'丝带'};
   const type={assemble:'空间重组',explode:'字符散开',random:'自由漂浮',crazy:'疯狂运动'};
-  const pages={layers:'图层合成',effects:'视频特效',typography:'三维文字',motion:'动态图形'};
+  const pages={crowd:'群像追踪',layers:'图层合成',effects:'视频特效',typography:'三维文字',motion:'动态图形'};
   const aliases={
-    doubleEye:'眼睛 眼球 瞳孔复制 双目 AI 异色 机械',helix:'盘旋 漩涡 旋涡',ring:'光环 光圈 圆圈',orb:'圆球 红球 行星',glyph:'乱码 数字',ribbon:'点线 波浪',sky:'天空变色 天空替换',glitch:'抖动 干扰 glitch',tunnel:'乱码 环绕 旋涡 漩涡',tags:'标签 数字 贴纸',emoji:'表情包 贴纸 图案',scatter:'爆炸 分解',diptych:'反色 黑白 双画面',mirror:'镜面 克隆 多屏'
+    helix:'盘旋 漩涡 旋涡',ring:'光环 光圈 圆圈',orb:'圆球 红球 行星',glyph:'乱码 数字',ribbon:'点线 波浪',sky:'天空变色 天空替换',glitch:'抖动 干扰 glitch',tunnel:'乱码 环绕 旋涡 漩涡',tags:'标签 数字 贴纸',emoji:'表情包 贴纸 图案',scatter:'爆炸 分解',diptych:'反色 黑白 双画面',mirror:'镜面 克隆 多屏'
   };
   const entries=[];
   const add=(page,key,name,group,tip,kind='tool')=>entries.push({page,key,name,group,tip,kind,id:kind+'-'+key});
   for(const [id,name] of Object.entries(sets))add('layers',id,name,'一键组合','替换整组图层 · 可撤销','set');
   for(const [group,ids] of Object.entries(groups))for(const id of ids.split(' '))add('layers',id,LayerLab.names[id],group,hints[id],'layer');
-  for(const [id,o] of Object.entries(VideoEffects.presets))add('effects',id,o.name,'人像与眼睛',o.description);
+  for(const [id,o] of Object.entries(VideoEffects.presets))add('effects',id,o.name,'人像特效',o.description);
   for(const [id,name] of Object.entries(motion))add('motion',id,name,'动态图形',id+' · 可单独导出');
   for(const [id,name] of Object.entries(type))add('typography',id,name,'文字与标签','3D 三维文字 · '+id);
+  for(const [key,[name,tip]] of Object.entries(Crowd.modes))add('crowd',key,name,'群像追踪',tip,'crowd');
   const read=k=>{try{const a=JSON.parse(localStorage.getItem('eyesball.fx.'+k));if(Array.isArray(a))return a}catch{}return []};
   function save(k,a){try{localStorage.setItem('eyesball.fx.'+k,JSON.stringify(a))}catch{}}
   const recent=id=>save('recent',[id,...read('recent').filter(v=>v!==id)].slice(0,12));
@@ -40,6 +41,7 @@ window.FXLibrary=(()=>{
       document.querySelector('#ll-add').value=key;
       document.querySelector('[data-action="add"]').click();
     }else if(kind==='set')document.querySelector('[data-action="'+key+'"]').click();
+    else if(page==='crowd')document.querySelector('[data-crowd="'+key+'"]').click();
     else if(page==='effects')document.querySelector('[data-preset="'+key+'"]').click();
     else{
       const input=document.querySelector('#parameters [name="'+(page==='motion'?'preset':'animation')+'"]');
@@ -50,7 +52,8 @@ window.FXLibrary=(()=>{
   const images=new Map();
   function preview(o,c,t){
     const ctx=c.getContext('2d'),{key,kind,page}=o;
-    if(page==='motion')Motion.draw(c,{...Motion.defaults,preset:key},t);
+    if(page==='crowd')Crowd.preview(c,key,t);
+    else if(page==='motion')Motion.draw(c,{...Motion.defaults,preset:key},t);
     else if(page==='effects'){
       const thumb=document.createElement('canvas');thumb.width=90;thumb.height=160;
       new VideoEffects.Renderer(thumb).render(null,{...VideoEffects.defaults,preset:key},t);
@@ -66,8 +69,8 @@ window.FXLibrary=(()=>{
       });
     }else{
       const layers=kind==='set'?LayerLab.recipe(key):[LayerLab.make(key)];
-      let src=key==='doubleEye'?Vortex.eye():LayerLab.demo(t);
-      if(kind==='layer'&&!['edge','ink','sky','crop','diptych','smear','glitch','invert','wipe','spin','mirror','twirl','lens','doubleEye','glyph'].includes(key)){
+      let src=LayerLab.demo(t);
+      if(kind==='layer'&&!['edge','ink','sky','crop','diptych','smear','glitch','invert','wipe','spin','mirror','twirl','lens','glyph'].includes(key)){
         const l=layers[0],bg=document.createElement('canvas');bg.width=288;bg.height=160;
         const b=bg.getContext('2d');b.fillStyle=['#0c0b10','#100d14','#390619'].includes(l.color)?'#f5f2ec':'#17171b';b.fillRect(0,0,288,160);src=bg;
         if(key==='arcType'){l.size=84;l.y=74}
@@ -79,12 +82,12 @@ window.FXLibrary=(()=>{
   async function open(page,only=false){
     await Avenue.ready;
     const d=document.createElement('dialog');d.className='fxlib';d.setAttribute('aria-label','特效库');
-    d.innerHTML='<header><strong>特效库</strong><input type="search" placeholder="搜索效果，如 圆环、分屏、眼睛" aria-label="搜索特效" autofocus><button aria-label="关闭">×</button></header><div class="lib-tabs"></div><div class="lib-meta"><span role="status"></span><label><input type="checkbox"> 只看可叠加图层</label></div><div class="lib-grid"></div>';
+    d.innerHTML='<header><strong>特效库</strong><input type="search" placeholder="搜索效果，如 圆环、分屏、人群" aria-label="搜索特效" autofocus><button aria-label="关闭">×</button></header><div class="lib-tabs"></div><div class="lib-meta"><span role="status"></span><label><input type="checkbox"> 只看可叠加图层</label></div><div class="lib-grid"></div>';
     document.body.append(d);
     const $=s=>d.querySelector(s),input=$('input'),limit=$('[type=checkbox]'),grid=$('.lib-grid');
     let group='全部',favorites=read('favorites'),frame,active,last=0,begin;
     limit.checked=only;
-    const cats=['全部','★ 收藏','最近使用','一键组合',...Object.keys(groups),'动态图形'];
+    const cats=['全部','★ 收藏','最近使用','一键组合',...Object.keys(groups),'群像追踪','动态图形'];
     $('.lib-tabs').innerHTML=cats.map(s=>'<button>'+s+'</button>').join('');
     function animate(now){
       if(!active||!d.open)return;
@@ -146,7 +149,7 @@ window.FXLibrary=(()=>{
     $('.lib-tabs').onclick=e=>{
       if(e.target.tagName!=='BUTTON')return;
       group=e.target.textContent;
-      if(['一键组合','动态图形','全部'].includes(group))limit.checked=false;
+      if(['一键组合','群像追踪','动态图形','全部'].includes(group))limit.checked=false;
       show();
     };
     input.oninput=()=>{group='全部';show()};
