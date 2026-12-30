@@ -13,8 +13,8 @@ window.Crowd=(()=>{
     cutouts:['彩色切片','在灰阶景深上还原每个目标的原片切片。'],
     terminal:['终端扫描','用字符重绘目标，聚焦一处显示实时数据。']
   };
-  const cuts=[[0,'tiles'],[.19,'boxes'],[.23,'field'],[.28,'dots'],[.40,'ink'],[.49,'mesh'],[.56,'trace'],[.68,'fog'],[.73,'cutouts'],[.8,'terminal'],[.92,'boxes'],[.96,'field']];
-  const defaults={mode:'sequence',target:'auto',limit:36,threshold:30,density:64,trail:60,links:4,color:'#56ff79',labels:true,cycles:1};
+  const cuts=[[0,'tiles'],[.18,'boxes'],[.214,'field'],[.263,'dots'],[.398,'ink'],[.512,'mesh'],[.595,'trace'],[.676,'fog'],[.727,'cutouts'],[.80,'terminal'],[.937,'boxes'],[.97,'field']];
+  const defaults={mode:'sequence',target:'auto',limit:24,threshold:30,density:64,trail:60,links:5,color:'#56ff79',labels:true,cycles:1};
   const clamp=(v,a=0,b=1)=>Math.min(b,Math.max(a,v));
   const rand=i=>Math.abs(Math.sin(i*32.13+7.3)*18795)%1;
   const surface=()=>document.createElement('canvas');
@@ -114,7 +114,19 @@ window.Crowd=(()=>{
       }
       live=live.filter(a=>!taken.has(a)&&n-a.frame<2).concat(boxes);
     }
-    return frames;
+    // Use both temporal neighbors to reduce detector jitter without a lag.
+    const maps=frames.map(row=>new Map(row.map(b=>[b.id,b])));
+    const strengths=new Map();
+    for(const row of frames)for(const b of row)strengths.set(b.id,(strengths.get(b.id)||0)+b.score*b.h**.4);
+    return frames.map((row,i)=>row.flatMap(b=>{
+      b.strength=strengths.get(b.id);
+      const a=maps[i-1]?.get(b.id),d=maps[i+1]?.get(b.id);
+      if(!a&&!d&&frames.length>2&&b.score<.45&&b.kind==='person')return [];
+      if(!a||!d)return [b];
+      const s=blend(b,blend(a,d,.5),.42);
+      s.score=Math.max(s.score,Math.min(a.score,d.score)*.92);
+      return [s];
+    }));
   }
   function blend(a,b,f){
     const obj={...a};
@@ -130,49 +142,82 @@ window.Crowd=(()=>{
     }
     if(f>=.5)list.push(...next.values());
     const target=p.target==='auto'?p.dominant:p.target;
-    return list.filter(a=>(target==='all'||target===a.kind)&&a.score>=p.threshold/100).sort((a,b)=>a.id-b.id).slice(0,p.limit);
+    return list.filter(a=>(target==='all'||target===a.kind)&&a.score>=p.threshold/100).sort((a,b)=>b.strength-a.strength||a.id-b.id).slice(0,p.limit);
   }
-  // A small, animated plaza scene with known paths. No user media in the demo.
-  function plaza(c,t){
-    const W=c.canvas.width,H=c.canvas.height,list=[];
-    const g=c.createLinearGradient(0,0,W,H);
-    g.addColorStop(0,'#a8acae');g.addColorStop(.48,'#dedad0');g.addColorStop(1,'#e7e2d8');
-    c.fillStyle=g;c.fillRect(0,0,W,H);
-    c.save();c.scale(W/900,H/700);c.translate(400,340);c.rotate(-.37);
-    for(let i=-10;i<=10;i++)for(let j=-12;j<=12;j++){
-      c.fillStyle='rgba(48,42,38,'+rand(i+27*j)*.08+')';c.fillRect(i*112,j*58,112,58);
-      c.strokeStyle='#6c62552e';c.strokeRect(i*112,j*58,112,58);
-    }
-    c.fillStyle='#fffdf2ab';
-    for(let i=-12;i<12;i++)c.fillRect(i*68,-410,39,230);
-    c.fillStyle='#19263932';c.fillRect(-800,-720,1600,430);c.fillRect(-800,240,1600,600);
-    c.restore();
-    for(let i=0;i<23;i++){
-      const row=Math.floor(i/5),dir=rand(i+21)>.5?1:-1;
-      const u=((i%5+.5)/5+dir*(t-3)*(.018+rand(i)*.016)+rand(31+i)*.12+1.94)%1;
-      const v=.18+.186*row+.08*rand(8+i)-.08*u;
-      const h=Math.min(H*.21,W*.235)*(.55+v*.55),w=h*.41,x=u*W,y=v*H;
-      const step=Math.sin(6*t+i*8),coat=['#142338','#393536','#22242b','#b1452c','#796247','#12171c'][i%6];
-      c.save();c.translate(x,y);c.scale(h/100,h/100);
-      c.fillStyle='#111b2840';c.beginPath();c.ellipse(35,20,47,7,.54,0,7);c.fill();
-      c.scale(dir,1);
-      c.lineCap='round';c.lineWidth=9;
-      for(const sign of [-1,1]){
-        c.strokeStyle=sign===1?'#29272a':'#121922';
-        c.beginPath();c.moveTo(0,-43);c.lineTo(sign*step*9+3,-23);c.lineTo(step*sign*17,-5-Math.max(0,step*sign*6));c.stroke();
+  // Fit a soft foreground prior to each tracked box, then pull it toward
+  // high-contrast source pixels. Keep non-human targets unconstrained.
+  function silhouette(b,L,w,h){
+    const left=Math.max(1,Math.floor(b.x*w)),top=Math.max(1,Math.floor(b.y*h));
+    const width=Math.min(w-left-1,Math.ceil(b.w*w)),height=Math.min(h-top-1,Math.ceil(b.h*h));
+    const alpha=new Uint8Array(Math.max(0,width*height)),person=b.kind==='person';
+    const center=(y,x)=>L[(top+y)*w+left+clamp(Math.floor(width*x),0,width-1)];
+    let head=.5,best=-1;
+    if(person&&height>10){
+      for(let j=3;j<=7;j++){
+        const x=j/10,y=Math.floor(.083*height);
+        const contrast=Math.abs(center(y,x)-(center(y,x-.2)+center(y,x+.2))/2);
+        const score=contrast*.26-52*Math.abs(x-.5)-.23*center(y,x);
+        if(score>best||j===3){head=x;best=score}
       }
-      c.fillStyle=coat;c.beginPath();c.roundRect(-13,-83,26,50,9);c.fill();
-      c.strokeStyle=coat;c.lineWidth=8;
-      for(const sign of [-1,1]){
-        c.beginPath();c.moveTo(sign*9,-76);c.lineTo(sign*14,-61);c.lineTo(sign*(13-step*6),-45);c.stroke();
-      }
-      c.fillStyle='#c68b6d';c.beginPath();c.arc(3,-88,9,0,7);c.fill();
-      c.fillStyle='#211e20';c.beginPath();c.arc(0,-92,9,0,7);c.fill();
-      c.fillStyle='#ffffff21';c.fillRect(-11,-76,3,34);c.restore();
-      list.push({id:i+1,x:u-w/W/2,y:v-h/H,w:w/W,h:h/H,score:.96,kind:'person',vx:dir*.01});
     }
-    return list;
+    const aspect=width/height;
+    const steps=[.05,.05];
+    for(let y=0;y<height;y++){
+      const v=(y+.5)/height,offset=(top+y)*w+left;
+      const bgL=L[offset-1],bgR=L[offset+width];
+      const neck=head+(.5-head)*clamp((v-.1)*3);
+      const core=center(y,neck);
+      for(let x=0;x<width;x++){
+        const u=(x+.5)/width,i=offset+x;
+        const edge=Math.abs(L[i-1]-L[i+1])+Math.abs(L[i-w]-L[i+w]);
+        const contrast=Math.min(Math.abs(bgL-L[i]),Math.abs(bgR-L[i]));
+        if(!person){
+          const rim=clamp(Math.min(u,1-u,v,1-v)*10);
+          alpha[y*width+x]=255*rim*clamp((contrast+edge*.32-9)/44);continue;
+        }
+        const dx=(u-neck)*aspect;
+        const skull=1-Math.hypot(dx/.079,(v-.09)/.092);
+        const radius=.07+.049*clamp((v-.13)*12)-.01*clamp((v-.42)*7);
+        const torso=Math.min((v-.122)*14,(.63-v)*11,1-Math.abs(dx)/radius);
+        // Wider walking boxes generally have a longer stride.
+        const stride=clamp((aspect-.27)*.61,.027,.245);
+      let leftLeg=-stride-.044,rightLeg=stride+.044;
+      if(person&&v>.56){
+        // Look for two actual vertical trouser edges on this scanline.
+        const model=.043+stride*clamp((v-.61)*2.8);
+        for(const sign of [-1,1]){
+          let chosen=model,weight=-Infinity;
+          for(let k=0;k<7;k++){
+            const candidate=clamp(model+(k-3)*.026,.013,aspect*.46);
+            const cx=neck+sign*candidate/aspect;
+            const mid=center(y,cx),outer=center(y,cx+sign*.057/aspect);
+            const score=.6*Math.abs(mid-outer)-.37*mid-9*Math.abs(k-3);
+            if(score>weight){chosen=candidate;weight=score}
+          }
+          const index=sign<0?0:1;
+          const smoothed=steps[index]=.68*steps[index]+.32*chosen;
+          if(sign<0)leftLeg=-smoothed;else rightLeg=smoothed;
+        }
+      }
+        const legs=Math.min((v-.52)*12,(1-v)*16,1-Math.min(Math.abs(dx-leftLeg),Math.abs(dx-rightLeg))/(.078-.036*v));
+        const arms=Math.min((v-.19)*12,(.54-v)*12,1-Math.abs(Math.abs(dx)-(.092+.055*v))/.046);
+        const prior=Math.max(skull,torso,legs,arms);
+        const affinity=clamp((contrast-Math.abs(core-L[i])*.48)/70,-.6,1);
+        const shape=prior+.31*affinity+.11*clamp(edge/100);
+        alpha[y*width+x]=255*clamp(shape*3+.32)*clamp(Math.min(u,1-u)*13);
+      }
+    }
+    return {left,top,width,height,alpha};
   }
+  // Model-free playback. All precomputed boxes come from this very clip.
+  let tracksPromise;
+  function sampleTracks(){
+    return tracksPromise??=fetch('shibuya.json?v=1').then(r=>r.json()).then(rows=>track(rows.map(row=>row.map(
+      ([x,y,w,h,s])=>({x:x/10000,y:y/10000,w:w/10000,h:h/10000,score:s/10000,kind:'person'})
+    )))).catch(err=>{tracksPromise=null;throw err});
+  }
+  const credit='<a href="https://commons.wikimedia.org/wiki/File:Shibuya_Crossing,_Tokyo,_Japan_(video).webm" target="_blank" rel="noopener">涩谷路口 · Basile Morin</a> · <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a> · 节选、裁切、变速、静音与特效改编';
+
   function phase(p,t){
     if(p.mode!=='sequence')return [p.mode,p.mode==='tiles'?clamp(t/Math.min(1.4,p.duration)):1];
     const u=t>=p.duration?.99999:t/p.duration*p.cycles%1;
@@ -180,32 +225,33 @@ window.Crowd=(()=>{
     return [cuts[i][1],(u-cuts[i][0])/((cuts[i+1]?.[0]||1)-cuts[i][0]),i];
   }
   function renderer(canvas){
-    const c=canvas.getContext('2d'),demo=surface(),sample=surface().getContext('2d',{willReadFrequently:true}),mask=surface(),tint=surface();
+    const c=canvas.getContext('2d'),sample=surface().getContext('2d',{willReadFrequently:true}),mask=surface(),tint=surface();
     function render(video,p,t,original=false){
       const W=canvas.width,H=canvas.height,S=Math.max(W,H)/900;
       let [mode,k,chapter]=phase(p,t);
-      let src=video,boxes;
-      if(!video){
-        if(demo.width!==W||demo.height!==H){demo.width=W;demo.height=H}
-        boxes=plaza(demo.getContext('2d'),t).slice(0,p.limit);src=demo;
-      }else boxes=p.frames?subjects(p,t):[];
+      const src=video;let boxes=p.frames?subjects(p,t):[];
       const vw=src.videoWidth||src.width,vh=src.videoHeight||src.height;
       boxes=boxes.map(b=>({...b,X:b.x*W,Y:b.y*H,B:b.w*W,D:b.h*H,cx:(b.x+b.w*.5)*W,cy:(b.y+b.h*.41)*H}));
       // Keep a visible image even when a target leaves frame or is fully occluded.
       if(!boxes.length&&!['tiles','boxes','fog','cutouts'].includes(mode))mode='field';
-      const info={mode,count:boxes.length,chapter};
+      const info={mode,count:mode==='terminal'?1:boxes.length,chapter};
       if(original){c.drawImage(src,0,0,W,H);return info}
       c.save();
       const dark=['field','dots','terminal'].includes(mode);
       c.fillStyle=dark?'#020604':'#fcfcfa';c.fillRect(0,0,W,H);
       c.lineWidth=Math.max(.55,.87*S);c.font='bold '+Math.max(6,8*S)+'px monospace';
+      if(['tiles','trace','ink','mesh'].includes(mode)){
+        const paper=c.createLinearGradient(0,0,0,H);
+        paper.addColorStop(0,'#cbcdca');paper.addColorStop(.18,'#fdfefc');paper.addColorStop(.75,'#fdfefc');paper.addColorStop(1,'#d8d9d6');
+        c.fillStyle=paper;c.fillRect(0,0,W,H);
+      }
       if(mode==='tiles'||mode==='boxes'){
         if(mode==='boxes'||k>.98)c.drawImage(src,0,0,W,H);
         else{
           c.save();c.translate(W*.5,H*.56);c.transform(1,.23,-.53,.68,0,0);
-          const d=95*S,tr=c.getTransform().inverse();
+          const d=99*S,tr=c.getTransform().inverse();
           for(let y=-11;y<11;y++)for(let x=-10;x<10;x++){
-            const n=rand(y*19+x),q=clamp((k*k*1.58-.133*Math.hypot(x+.5,y+.5)-.21*n+.145)*3);
+            const n=rand(y*19+x),q=clamp(((k+.52*k**6)*1.11-.144*Math.hypot(x+.5,y+.5)-.07*n+.185)*5);
             if(q<=0)continue;
             const a=(x+.5)*d,b=(y+.5)*d-80*S*(1-q),r=q*d*.503;
             c.fillStyle='#706f6e';c.fillRect(a-r,b-r,r*2,r*2+(1-q)*9*S);
@@ -218,10 +264,11 @@ window.Crowd=(()=>{
       const fog=mode==='cutouts'||mode==='fog';
       if(fog){
         const g=c.createLinearGradient(0,0,0,H);
-        g.addColorStop(0,'#090909');g.addColorStop(.39,'#333');g.addColorStop(1,'#ccc');
+        g.addColorStop(0,'#090909');g.addColorStop(.39,'#232323');g.addColorStop(1,'#ccc');
         c.fillStyle=g;c.fillRect(0,0,W,H);
-        c.save();c.globalAlpha=.2;c.filter='grayscale(1) blur('+3*S+'px)';c.drawImage(src,0,0,W,H);c.restore();
+        c.save();c.globalAlpha=.095;c.filter='grayscale(1) blur('+6*S+'px)';c.drawImage(src,0,0,W,H);c.restore();
       }
+
       const contours=['dots','trace','terminal','ink','fog','field'].includes(mode);
       if(contours){
         const scale=(225+3.3*p.density)/Math.max(W,H);
@@ -241,58 +288,59 @@ window.Crowd=(()=>{
         }else{
           const mc=mask.getContext('2d');mask.width=w;mask.height=h;
           const bitmap=mc.createImageData(w,h);
-          c.font=Math.max(5,S*8)+'px monospace';
-          for(const b of boxes){
-            const x0=Math.max(1,Math.floor(b.x*w)),x1=Math.min(w-1,Math.ceil((b.x+b.w)*w));
-            const y0=Math.max(1,Math.floor(b.y*h)),y1=Math.min(h-1,Math.ceil((b.y+b.h)*h));
-            const stride=mode==='terminal'?4:1;
-            for(let y=y0;y<y1;y+=stride){
-              const bg=(L[w*y+x0-1]+L[w*y+x1]+L[w*(y-1)+x0-1]+L[w*(y+1)+x1])/4;
-              for(let x=x0;x<x1;x+=stride){
-                const i=y*w+x,g=Math.abs(L[i-1]-L[i+1])+Math.abs(L[i-w]-L[i+w]);
-                const contrast=Math.abs(L[i]-bg);
-                if(mode==='ink'||mode==='fog'){
-                  const edge=clamp(Math.min(x-x0,x1-x,y-y0,y1-y)/Math.max(1,(x1-x0)*.11));
-                  const a=edge*clamp((contrast-17+g*.19)/45);
-                  const m=mode==='fog'?Math.round(105+145*(b.y+b.h)):4;
-                  bitmap.data.set([m,m,m,Math.round(a*255)],i*4);
-                }else if(mode==='terminal'){
-                  if(contrast+g*.5>51)c.fillText('10:+/;#'[Math.floor(rand(i+Math.floor(t*7))*7)],x/scale,y/scale);
-                }else if(g>39&&rand(i)>.28||contrast>50&&rand(i)<.045){
-                  const r=(.4+rand(i+13)*.82)/scale;
-                  c.globalAlpha=clamp(.3+g/185+.2*Math.sin(i+t*8));
-                  c.fillRect(x/scale,y/scale,r,r);
-                }
+          const pick=mode==='terminal';
+          const focus=pick?[boxes[0]]:boxes;
+          if(pick){c.save();c.translate(W*.5,H*.5);const z=.126*H/focus[0].D;c.scale(z,z);c.translate(-focus[0].cx,-focus[0].cy)}
+          for(const b of focus){
+            const {left,top,width:sw,height:sh,alpha}=silhouette(b,L,w,h);
+            const stride=pick?Math.max(1,Math.round(sh/22)):1;
+            if(pick)c.font=(stride*1.64/scale)+'px monospace';
+            for(let y=0;y<sh;y+=stride)for(let x=0;x<sw;x+=stride){
+              const j=y*sw+x,a=alpha[j],i=(top+y)*w+left+x;
+              if(a<30)continue;
+              if(mode==='ink'||mode==='fog'){
+                const gray=mode==='fog'?Math.round(95+155*(b.y+b.h)):Math.round(3+L[i]*.055);
+                if(a>bitmap.data[i*4+3])bitmap.data.set([gray,gray,gray,a],i*4);
+              }else if(pick){
+                c.globalAlpha=clamp(.55+(.9-L[i]/255)*.53+rand(i)*.25);
+                c.fillText('10:+/;#'[Math.floor(rand(j+Math.floor(t*7))*7)],(left+x)/scale,(top+y)/scale);
+              }else{
+                const rim=x===0||y===0||x===sw-1||y===sh-1||Math.min(alpha[j-1],alpha[j+1],alpha[j-sw],alpha[j+sw])<100;
+                const g=Math.abs(L[i-1]-L[i+1])+Math.abs(L[i-w]-L[i+w]);
+                if(rand(j+b.id*31)>(rim?.65:g>75?.085:.009))continue;
+                const r=(.5+rand(j+13)*.95)/scale;
+                c.globalAlpha=clamp((rim?.65:.31)+.17*Math.sin(j+t*8)+g/700);
+                c.fillRect((left+x)/scale,(top+y)/scale,r,r);
               }
+            }
+          }
+          if(pick){
+            c.restore();
+            if(p.labels){
+              const a=focus[0];c.fillStyle=p.color;c.font=7*S+'px monospace';
+              c.fillText('#'+a.id+'   '+a.x.toFixed(4)+' / '+a.y.toFixed(4),W/2-41*S,H*.61);
             }
           }
           if(mode==='ink'||mode==='fog'){
             mc.putImageData(bitmap,0,0);
-            if(mode==='ink'){
-              c.globalAlpha=.11;
+            if(mode==='ink'&&p.trail){
               for(const b of boxes){
-                const len=p.trail*2*S*(b.vx>0?-1:1);
-                if(!len)continue;
-                // Vary the wash by scanline instead of translating a hard rectangle.
-                const rows=Math.min(15,Math.ceil(b.h*h/3));
+                const len=p.trail*2.3*S*(b.vx>0?-1:1);
+                const rows=Math.min(30,Math.ceil(b.h*h/1.5));
                 for(let r=0;r<rows;r++){
-                  const span=len*(.48+.32*rand(r+b.id)+.24*Math.sin(r*.65+t*3+b.id));
-                  for(let j=10;j>0;j--){
-                    const f=j/10,offset=span*f;
-                    c.globalAlpha=.15-.1*f;
+                  const span=len*(.53+.28*rand(r+b.id)+.22*Math.sin(r*.38+t*3+b.id));
+                  for(let j=14;j>0;j--){
+                    const f=j/14,offset=span*f;
+                    c.globalAlpha=.19-.154*f;
                     c.drawImage(mask,b.x*w,(b.y+r*b.h/rows)*h,b.w*w,b.h*h/rows,
-                      b.X+offset,b.Y+r*b.D/rows+S*f*(9*Math.sin(f*4+b.id+t*3)+rand(r)*4),b.B,b.D/rows+1);
+                      b.X+offset,b.Y+r*b.D/rows+S*f*(19*Math.sin(f*4+b.id+t*3)+rand(r)*6),b.B,b.D/rows+1);
                   }
                 }
               }
             }
             c.globalAlpha=1;c.drawImage(mask,0,0,W,H);
           }
-          if(mode==='terminal'&&boxes.length){
-            const a=boxes[Math.floor(t*2)%boxes.length];
-            c.strokeStyle=p.color;c.strokeRect(a.X-3,a.Y-3,a.B+6,a.D+6);
-            if(p.labels)c.fillText('TRACK '+a.id+'  '+a.x.toFixed(4)+' / '+a.y.toFixed(4),10*S,H-16*S);
-          }
+
         }
       }
       c.globalAlpha=1;
@@ -312,16 +360,15 @@ window.Crowd=(()=>{
       }
       if(['tiles','boxes','cutouts'].includes(mode)){
         const tc=tint.getContext('2d');
-        tint.width=W;tint.height=H;
-        if(mode!=='cutouts'){
-          tc.drawImage(src,0,0,W,H);tc.globalCompositeOperation='difference';tc.fillStyle='white';tc.fillRect(0,0,W,H);
-          tc.globalCompositeOperation='multiply';
-        }
+        if(tint.width!==W||tint.height!==H){tint.width=W;tint.height=H}
         for(const b of boxes){
-          if(mode==='tiles'&&Math.hypot(b.x-.5,b.y+b.h-.56)>.095+k*.82)continue;
-          const color=['#ff2032','#04e644','#15cdff','#22de46',null][(b.id*7+Math.floor(t*5))%5];
+          if(mode==='tiles'&&Math.hypot(b.x+b.w/2-.5,b.y+b.h-.56)>.045+k*.44)continue;
+          const color=['#eb1021',null,'#12bfe8',null,'#10bf28',null,'#07b945',null][(b.id*11+Math.floor(t*6))%8];
           if(mode!=='cutouts'&&color){
-            tc.fillStyle=color;tc.fillRect(b.X,b.Y,b.B,b.D);
+            // Reapply the source inside intersections so overlapping boxes don't turn black.
+            tc.globalCompositeOperation='source-over';tc.drawImage(src,b.x*vw,b.y*vh,b.w*vw,b.h*vh,b.X,b.Y,b.B,b.D);
+            tc.globalCompositeOperation='difference';tc.fillStyle='white';tc.fillRect(b.X,b.Y,b.B,b.D);
+            tc.globalCompositeOperation='multiply';tc.fillStyle=color;tc.fillRect(b.X,b.Y,b.B,b.D);
             c.drawImage(tint,b.X,b.Y,b.B,b.D,b.X,b.Y,b.B,b.D);
           }else c.drawImage(src,b.x*vw,b.y*vh,b.w*vw,b.h*vh,b.X,b.Y,b.B,b.D);
           c.strokeStyle=mode==='cutouts'?'#171715':color||'#1e2124';c.strokeRect(b.X,b.Y,b.B,b.D);
@@ -332,22 +379,39 @@ window.Crowd=(()=>{
           }
         }
       }
+      if(mode==='dots'&&chapter!==undefined&&k>.61){
+        c.globalAlpha=clamp((k-.61)*3.1);c.fillStyle='#020604';c.fillRect(0,0,W,H);
+      }
       c.restore();return info;
     }
     return {render};
   }
-  const previews=new WeakMap();
+  const previews=new WeakMap(),poster=new Image();
+  poster.src='shibuya.webp';
+  let prepared;
+  const ready=Promise.all([poster.decode(),sampleTracks()]).then(([,frames])=>prepared=frames).catch(()=>null);
   function preview(canvas,mode,t){
-    if(!previews.has(canvas))previews.set(canvas,renderer(canvas));
-    previews.get(canvas).render(null,{...defaults,duration:6,mode},t);
+    function drawPreview(frames){
+      if(!frames)return;
+      if(!previews.has(canvas)){
+        const tmp=surface();tmp.width=canvas.width;tmp.height=Math.round(canvas.width*1.5);
+        previews.set(canvas,{tmp,draw:renderer(tmp)});
+      }
+      const {tmp,draw}=previews.get(canvas);
+      const fixed={...defaults,duration:4,mode,frames:[frames[0]],target:'person'};
+      draw.render(poster,fixed,mode==='sequence'?t%4:t);
+      canvas.getContext('2d').drawImage(tmp,0,Math.round(canvas.height/2-tmp.height*.55));
+    }
+    if(prepared)drawPreview(prepared);else ready.then(drawPreview);
   }
+
   function open(app){
     const {section,button,slider,select,toast,download,canvasBlob,modal}=Lab;
-    const p={...defaults,crowd:true,duration:6};
+    const p={...defaults,crowd:true,duration:3.75};
     Lab.workspaceLayout(app,section('01','街景素材 / Source',`
       <label class="fx-upload" id="cf-drop"><input id="cf-file" type="file" accept="video/*"><strong>＋ 导入视频</strong><span>多人街景，或一组外观相似的物品</span></label>
-      <div class="fx-source-info"><span id="cf-name">广场 · 动态示例</span>${button('示例','cf-demo')}</div>
-      <div class="cf-actions">${button('自动识别','cf-auto')}${button('框选同款','cf-match')}</div>
+      <div class="fx-source-info"><span id="cf-name">东京 · 涩谷路口</span>${button('示例','cf-demo')}</div>
+      <div id="cf-credit">${credit}</div><div class="cf-actions">${button('自动识别','cf-auto')}${button('框选同款','cf-match')}</div>
       <p id="cf-status" role="status" class="fx-help"></p><progress id="cf-progress" hidden></progress>
       ${select('target','追踪对象','auto',{auto:'自动 · 行人'})}
       <label class="cf-check"><input type="checkbox" id="cf-detail"> 小目标增强 · 分区识别，耗时更长</label>`)+
@@ -364,18 +428,18 @@ window.Crowd=(()=>{
     $('#reset-camera').textContent='原片对照';$('.timeline-unit').textContent='点击色块定位';
     canvas.className='motion-art fx-art';$('#stage').append(canvas);
     let file,video,url,epoch=0,stopped=false,busy=false,exporter,abortScan;
-    let original=false,marking=false,origin,t=.72,raf,last=performance.now(),playing=false;
+    let original=false,marking=false,origin,t=0,raf,playing=false;
     const clock=v=>String(Math.floor(v/60)).padStart(2,'0')+':'+(v%60).toFixed(2).padStart(5,'0');
     function size(max){
-      const w=video?.videoWidth||900,h=video?.videoHeight||700,k=Math.min(video?1:2,max/Math.max(w,h));
+      const w=video?.videoWidth||540,h=video?.videoHeight||810,k=Math.min(1,max/Math.max(w,h));
       return [w,h].map(v=>Math.max(2,Math.round(v*k/2)*2));
     }
     function controls(){
       const pending=busy||!!exporter,blocked=pending||marking;
-      for(const q of ['#export','#snapshot'])$(q).disabled=blocked||!!video&&!p.frames;
-      $('#play').disabled=bar.disabled=blocked;
-      $('#cf-match').disabled=!video||!!exporter;
-      $('#cf-auto').disabled=!video||!!exporter;
+      for(const q of ['#export','#snapshot'])$(q).disabled=blocked||!video||!p.frames;
+      $('#play').disabled=bar.disabled=blocked||!video;
+      $('#cf-match').disabled=!video?.videoWidth||!!exporter;
+      $('#cf-auto').disabled=!video?.videoWidth||!!exporter;
       $('#cf-auto').textContent=busy?'取消分析':'自动识别';
       $('#cf-match').textContent=marking?'取消框选':'框选同款';
       $('#cf-detail').disabled=pending;
@@ -388,7 +452,7 @@ window.Crowd=(()=>{
     }
     function build(){
       [canvas.width,canvas.height]=size(960);
-      $('#frame-label').textContent=(video?video.videoWidth+' × '+video.videoHeight:'900 × 700')+' / PREVIEW';
+      $('#frame-label').textContent=(video?video.videoWidth+' × '+video.videoHeight:'540 × 810')+' / PREVIEW';
       bar.max=p.duration;
       $('.ruler').innerHTML=Array.from({length:6},(_,i)=>'<span>'+(p.duration*i/5).toFixed(1)+'s</span>').join('');
       strip.replaceChildren();
@@ -406,7 +470,7 @@ window.Crowd=(()=>{
       controls();paint();
     }
     function paint(){
-      if(stopped||busy||video&&(video.readyState<2||video.seeking))return;
+      if(stopped||busy||!video||video.readyState<2||video.seeking)return;
       const info=player.render(video,p,t,original||marking||!!video&&!p.frames);
       $('.preview-tools > span').textContent=marking?'拖出一个框，圈住一个完整物品':original||video&&!p.frames?'原片':info.count?modes[info.mode][0]+'  /  '+info.count+' 个目标':'本帧未匹配 · 试试降低门槛';
       bar.value=t;$('#time-label').textContent=clock(t)+' / '+clock(p.duration);
@@ -416,29 +480,29 @@ window.Crowd=(()=>{
       }
     }
     function play(on){
-      playing=on&&!busy&&!marking&&!exporter;
+      playing=!!(on&&video&&!busy&&!marking&&!exporter);
       if(playing&&t>=p.duration-.005){t=0;if(video)video.currentTime=0}
       if(video){
         if(playing){const el=video;el.play().catch(()=>{if(el===video&&el.paused)play(false)})}
         else video.pause();
       }
-      last=performance.now();controls();
+      controls();
     }
     function seek(v){
       play(false);t=v;
       if(video)video.currentTime=clamp(v,0,Math.max(0,p.duration-.001));
       else paint();
     }
-    function tick(now){
+    function tick(){
       if(playing){
-        t=video?video.currentTime:t+Math.min(.1,(now-last)/1000);
+        t=video.currentTime;
         if(t>=p.duration||video?.ended){
           if($('#loop').checked){t=0;if(video){video.currentTime=0;play(true)}}
           else{t=p.duration;play(false)}
         }
         paint();
       }
-      last=now;raf=requestAnimationFrame(tick);
+      raf=requestAnimationFrame(tick);
     }
     function clearScan(){
       epoch++;abortScan?.();abortScan=null;busy=false;marking=false;origin=null;play(false);
@@ -449,25 +513,47 @@ window.Crowd=(()=>{
       file=video=url=null;p.frames=null;original=false;p.target='auto';
       $('#target').replaceChildren(new Option('自动 · 行人','auto'));
     }
-    function demo(){
-      release();p.duration=6;t=.72;
-      $('#cf-name').textContent='广场 · 动态示例';status.textContent='导入视频后自动分析。也可以暂停画面，框选一个物品找同款。';
-      build();play(!matchMedia('(prefers-reduced-motion: reduce)').matches);
+    function failed(){
+      release();controls();
+      status.textContent='示例未能加载。可点「示例」重试或导入本地视频。';
+      $('#cf-name').textContent='未选择素材';
+      $('#cf-credit').hidden=true;
     }
-    function load(f){
+    async function demo(){
+      release();p.duration=3.75;t=0;
+      busy=true;build();progress.hidden=true;
+      $('#cf-credit').hidden=false;$('#cf-name').textContent='东京 · 涩谷路口';
+      status.textContent='加载实拍街景…';
+      const current=epoch;
+      try{
+        const [response,frames]=await Promise.all([fetch('shibuya.mp4'),sampleTracks()]);
+        if(!response.ok)throw Error();
+        const clip=await response.blob();
+        if(epoch!==current||stopped)return;
+        load(new File([clip],'shibuya.mp4',{type:'video/mp4'}),frames);
+      }catch{if(epoch===current&&!stopped)failed()}
+    }
+    function load(f,precomputed=null){
+
       if(!f)return;
       if(f.type&&!f.type.startsWith('video/'))return toast('请导入视频文件');
       release();const current=epoch;
-      file=f;url=URL.createObjectURL(f);video=document.createElement('video');video.muted=true;video.playsInline=true;
+      $('#cf-credit').hidden=!precomputed;file=f;url=URL.createObjectURL(f);video=document.createElement('video');video.muted=true;video.playsInline=true;
       t=0;busy=true;controls();$('#cf-match').disabled=$('#cf-auto').disabled=true;
-      $('#cf-name').textContent=f.name;status.textContent='读取视频…';
-      video.onerror=()=>{if(epoch===current){demo();toast('读不到该视频，建议换用 H.264 MP4')}};
+      $('#cf-name').textContent=precomputed?'东京 · 涩谷路口':f.name;status.textContent='读取视频…';
+      video.onerror=()=>{if(epoch===current){if(precomputed)failed();else demo();toast('读不到该视频，建议换用 H.264 MP4')}};
       video.onloadeddata=()=>{
         if(epoch!==current)return;
-        if(!Number.isFinite(video.duration)||!video.videoWidth||video.duration<=0){demo();toast('视频时长无效');return}
+        if(!Number.isFinite(video.duration)||!video.videoWidth||video.duration<=0){if(precomputed)failed();else demo();toast('视频时长无效');return}
         p.duration=video.duration;busy=false;
         video.onseeked=()=>{if(!busy)paint()};
-        build();analyze();
+        if(precomputed){
+          p.frames=precomputed;p.dominant='person';
+          status.textContent='点「原片对照」看实拍，点时间轴色块跳转。';
+          build();
+          if(matchMedia('(prefers-reduced-motion: reduce)').matches)seek(.58);
+          else play(true);
+        }else{build();analyze()}
       };
       video.src=url;
     }
@@ -486,7 +572,7 @@ window.Crowd=(()=>{
       abortScan=()=>controller.abort();busy=true;original=false;controls();progress.removeAttribute('value');
       status.textContent=ref?'正在匹配同款…':'加载检测模型，请稍候…';
       const c=surface().getContext('2d',{willReadFrequently:true}),frames=[],counts=new Map();
-      const steps=Math.min(1800,Math.max(1,Math.ceil(p.duration*6)));
+      const steps=Math.min(1800,Math.max(1,Math.ceil(p.duration*(detail?10:6))));
       try{
         const ai=ref?null:await detector();
         if(current!==epoch)return;
@@ -594,7 +680,7 @@ window.Crowd=(()=>{
     $('#export').onclick=()=>{
       const resume=playing;play(false);
       const [width,height]=size(1920);
-      const d=modal('导出群像追踪',`<p>${width} × ${height} · ${clock(p.duration)}</p><p class="fx-help">实时导出 WebM，保留原片声音。请保持标签页可见。</p><progress max="${p.duration}" value="0"></progress><p role="status">准备就绪</p><div class="export-actions">${button('开始导出 WebM','cf-start','primary')}</div>`);
+      const d=modal('导出群像追踪',`${$('#cf-credit').hidden?'':'<p class="fx-help">示例素材来源 · '+credit+'</p>'}<p>${width} × ${height} · ${clock(p.duration)}</p><p class="fx-help">实时导出 WebM，保留原片声音。请保持标签页可见。</p><progress max="${p.duration}" value="0"></progress><p role="status">准备就绪</p><div class="export-actions">${button('开始导出 WebM','cf-start','primary')}</div>`);
       d.addEventListener('close',()=>{exporter?.abort();if(!stopped&&!exporter)play(resume)});
       const start=d.querySelector('#cf-start'),msg=d.querySelector('[role=status]');
       start.onclick=async()=>{
@@ -609,5 +695,5 @@ window.Crowd=(()=>{
     demo();raf=requestAnimationFrame(tick);
     return ()=>{stopped=true;exporter?.abort();cancelAnimationFrame(raf);release()};
   }
-  return {open,modes,preview,renderer};
+  return {open,modes,preview,renderer,ready};
 })();

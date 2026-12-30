@@ -276,3 +276,6 @@ body.is-studio{background:#080808;color:#f6f5f2;min-height:100dvh}
 .crowd-workspace .timeline-track{overflow:hidden}
 .crowd-workspace .preview-tools>span{font-size:11px}
 @media(min-width:901px){.tools-pair .cf-home{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:2vw}}
+
+#cf-credit{color:#696065;font-size:10px;line-height:1.5;margin:8px 0}
+#cf-credit a,.modal .fx-help a{color:inherit;text-decoration:underline;text-underline-offset:2px}

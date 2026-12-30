@@ -80,7 +80,7 @@ window.FXLibrary=(()=>{
     }
   }
   async function open(page,only=false){
-    await Avenue.ready;
+    await Promise.all([Avenue.ready,Crowd.ready]);
     const d=document.createElement('dialog');d.className='fxlib';d.setAttribute('aria-label','特效库');
     d.innerHTML='<header><strong>特效库</strong><input type="search" placeholder="搜索效果，如 圆环、分屏、人群" aria-label="搜索特效" autofocus><button aria-label="关闭">×</button></header><div class="lib-tabs"></div><div class="lib-meta"><span role="status"></span><label><input type="checkbox"> 只看可叠加图层</label></div><div class="lib-grid"></div>';
     document.body.append(d);
