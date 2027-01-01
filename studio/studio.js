@@ -1,5 +1,5 @@
 const app=document.querySelector('#app');
-const portfolio='https://purpleblu.github.io/roaming-cinema/portfolio/#eyesball';
+const portfolio='https://purpleblu.github.io/portfolio/#eyesball';
 const reduced=matchMedia('(prefers-reduced-motion:reduce)').matches;
 window.studioNav=()=>`<header class="lab-nav">
   <a class="wordmark" href="#/" aria-label="Eyesball 创作平台首页"><img src="../assets/mark.svg" alt="">EYESBALL</a>
